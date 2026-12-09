@@ -186,13 +186,15 @@ local mock `openai-completions` server and inspecting the request body. The
 mock is a transport/test aid, not a live model provider.
 
 The transcript is separate and keeps the typed form: it showed Pi's native
-`[skill] wayfinder (ctrl+o to expand)` row followed by
-`&general %read @docs/mention-grammar.md https://example.com`. The native skill
-row is Pi's own rendering, not pi-mention's.
+`[skill] wayfinder (ctrl+o to expand)` row followed by the typed message
+`$wayfinder &general %read @docs/mention-grammar.md https://example.com`. The
+attached `$wayfinder` mention is stripped from the model-facing prose but stays
+in the transcript. The native skill row is Pi's own rendering, not
+pi-mention's.
 
 Ordering detail worth knowing when testing "all classes": tool expansion runs
-before role expansion, and only the first prose token after the skill block can
-be a role. In `$wayfinder %read &general …`, the role is no longer leading, so
+before role expansion, and only the first prose token after the skill block
+(and after attached skill mentions are stripped) can be a role. In `$wayfinder %read &general …`, the role is no longer leading, so
 it correctly stays literal. Put the role first
 (`$wayfinder &general %read …`) to exercise every class at once.
 

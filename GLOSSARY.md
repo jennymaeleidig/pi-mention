@@ -97,12 +97,16 @@ The anchored text block that pi renders as its native skill row.
 _Avoid_: Skill entry, skill card, skill header
 
 **Path**:
-A filesystem path, named by a path label. A path containing spaces uses the quoted form.
+A filesystem path, named by a path label. A path containing spaces uses the quoted or escaped form.
 _Avoid_: File, file mention, attachment
 
 **Quoted path**:
 A path label written as `@"..."` so it may contain spaces. Coloured, never expanded.
 _Avoid_: Quoted file, attachment string
+
+**Escaped path**:
+An unquoted path label whose spaces are written `\ `, as terminal drag-and-drop produces. Coloured as one span; resolved by dropping the backslashes. Never expanded.
+_Avoid_: Backslash path, shell path
 
 **Tool**:
 A tool the model can call, named by a tool label.

@@ -350,3 +350,18 @@ test("a role in a later text part is not leading prose", () => {
     roles.cleanup();
   }
 });
+
+test("an attached skill's typed mention is stripped before the leading role expands", () => {
+  const roles = withRoles({ general: "General-purpose subagent." });
+  const block =
+    '<skill name="tdd" location="/abs/tdd/SKILL.md">\n' +
+    "References are relative to /abs/tdd.\n\nKeep %read in the body.\n</skill>";
+  try {
+    const run = setup(defaultTools(), ["read", "codemode"], roles);
+    assert.deepEqual(contents(run([user(`${block}\n\n$tdd &general %read do it`)])?.messages), [
+      `${block}\n\n${dispatch("general", "`read` do it")}\n\n<tool_mentions>\n${READ_LINE}\n</tool_mentions>`,
+    ]);
+  } finally {
+    roles.cleanup();
+  }
+});

@@ -95,6 +95,38 @@ function scanLabel(text: string, start: number): number {
   return end;
 }
 
+/**
+ * A path label runs to whitespace, except that a backslash escapes the next
+ * character. Terminal drag-and-drop writes paths like `Copied\\ Screenshots`,
+ * so the escaped space belongs to the token.
+ */
+function scanPath(text: string, start: number): number {
+  let end = start;
+  while (end < text.length) {
+    if (text[end] === "\\" && end + 1 < text.length) {
+      end += 2;
+      continue;
+    }
+    if (/\s/u.test(text[end] ?? "")) break;
+    end++;
+  }
+  return end;
+}
+
+/** The filesystem form of a path label written with backslash escapes. */
+export function unescapePath(label: string): string {
+  let out = "";
+  for (let i = 0; i < label.length; i++) {
+    if (label[i] === "\\" && i + 1 < label.length) {
+      out += label[i + 1];
+      i++;
+    } else {
+      out += label[i];
+    }
+  }
+  return out;
+}
+
 function scanTool(text: string, start: number): number {
   const firstEnd = scanLabel(text, start);
   if (firstEnd === start) return start;
@@ -163,7 +195,7 @@ export function parse(
     const labelStart = i + 1;
     let end = labelStart;
     if (tokenClass === "path") {
-      while (end < text.length && !/\s/u.test(text[end] ?? "")) end++;
+      end = scanPath(text, labelStart);
     } else if (tokenClass === "tool") {
       end = scanTool(text, labelStart);
     } else {

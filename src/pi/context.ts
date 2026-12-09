@@ -6,6 +6,8 @@ import {
   proseStart,
   toolBlockEntries,
   toolBlockText,
+  skillBlockNames,
+  stripSkillMentions,
   unescapeExpandedText,
 } from "../core/expand.ts";
 import { parse, triggerSpecs } from "../core/grammar.ts";
@@ -71,27 +73,28 @@ export function installContextExpansion(
       });
 
     const expandText = (text: string, allowRole = true): ExpandedText => {
-      const hasToolTrigger = text.includes(settings.triggers.tool);
-      const hasRoleTrigger = text.includes(settings.triggers.role);
+      const base = stripSkillMentions(text, new Set(skillBlockNames(text)), settings);
+      const hasToolTrigger = base.includes(settings.triggers.tool);
+      const hasRoleTrigger = base.includes(settings.triggers.role);
       if (!hasToolTrigger && !hasRoleTrigger) {
-        return { text: unescapeExpandedText(text, settings), entries: [] };
+        return { text: unescapeExpandedText(base, settings), entries: [] };
       }
 
       const live = liveCatalogs();
-      const { mentions } = parse(text, triggerSpecs(settings));
+      const { mentions } = parse(base, triggerSpecs(settings));
       const expandable = mentions.filter(
         (mention) => mention.class === "tool" || mention.class === "role",
       );
       if (expandable.length === 0) {
-        return { text: unescapeExpandedText(text, settings), entries: [] };
+        return { text: unescapeExpandedText(base, settings), entries: [] };
       }
 
       const resolved = resolve(expandable, live, settings);
-      let expandedText = text;
+      let expandedText = base;
       let entries: Target[] = [];
       if (resolved.some((mention) => mention.mention.class === "tool")) {
-        entries = toolBlockEntries(text, resolved, live);
-        expandedText = expandTools(text, resolved, live, { appendBlock: false }).text;
+        entries = toolBlockEntries(base, resolved, live);
+        expandedText = expandTools(base, resolved, live, { appendBlock: false }).text;
       }
 
       if (allowRole) {

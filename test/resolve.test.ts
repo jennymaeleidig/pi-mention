@@ -79,6 +79,18 @@ test("a quoted path resolves with its spaces", () => {
   assert.equal(resolved?.mention.label, "my notes/today.md");
 });
 
+test("an escaped-space path resolves and its span keeps every backslash", () => {
+  const text = "@my\\ notes/today.md!";
+  const [resolved] = resolveText(text);
+  assert.equal(resolved?.status, "resolved");
+  assert.equal(resolved?.mention.label, "my\\ notes/today.md");
+  assert.equal(resolved?.target?.label, "my notes/today.md");
+  assert.equal(
+    text.slice(resolved?.mention.span.start, resolved?.mention.span.end),
+    "@my\\ notes/today.md",
+  );
+});
+
 test("an unresolved path keeps the whole token", () => {
   const [resolved] = resolveText("@docs/nope.md");
   assert.equal(resolved?.status, "unresolved");

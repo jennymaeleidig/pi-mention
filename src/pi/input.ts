@@ -4,7 +4,7 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { expand, firstResolvedSkill, skillBlockBounds } from "../core/expand.ts";
+import { expand, resolvedSkills, skillBlockBounds, targetKey } from "../core/expand.ts";
 import { parse, triggerSpecs } from "../core/grammar.ts";
 import { resolve } from "../core/resolve.ts";
 import type { Catalogs, Settings, SkillSource, Target } from "../core/types.ts";
@@ -71,14 +71,19 @@ export function installSkillInput(pi: ExtensionAPI, settings: Settings): void {
       paths: { has: () => false },
     };
     const resolved = resolve(skills, catalogs, settings);
-    const selected = firstResolvedSkill(resolved)?.target;
-    const entry = selected
-      ? entries.find((candidate) => sameTarget(candidate.target, selected))
-      : undefined;
-    const source = entry ? await readSkill(entry) : undefined;
+    const selected = resolvedSkills(resolved);
+    if (selected.length === 0) return { action: "continue" };
+
+    const sources = new Map<string, SkillSource>();
+    for (const mention of selected) {
+      const target = mention.target!;
+      const entry = entries.find((candidate) => sameTarget(candidate.target, target));
+      const source = entry ? await readSkill(entry) : undefined;
+      if (source) sources.set(targetKey(target), source);
+    }
 
     const expanded = expand(event.text, resolved, {
-      skillSource: (target) => (selected && sameTarget(target, selected) ? source : undefined),
+      skillSource: (target) => sources.get(targetKey(target)),
     });
     if (!expanded.skillBlock) {
       if (expanded.skillFailure) notifyFailure(ctx, expanded.skillFailure.name);

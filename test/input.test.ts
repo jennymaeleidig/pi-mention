@@ -71,7 +71,7 @@ test("a sent skill mention becomes Pi's native block with the prose hoisted", as
       name: "tdd",
       location: file,
       content: `References are relative to ${dir}.\n\n# TDD\n\nWrite tests.`,
-      userMessage: "please review this",
+      userMessage: "please $tdd review this",
     });
     assert.equal(result.text.endsWith("\n"), false);
   } finally {
@@ -79,7 +79,7 @@ test("a sent skill mention becomes Pi's native block with the prose hoisted", as
   }
 });
 
-test("later skills, unknown skills, and code stay literal", async () => {
+test("every resolved skill joins the block; unknown skills and code stay literal", async () => {
   const { dir, file } = await withSkill("Body.");
   try {
     const run = setup(() => [
@@ -90,11 +90,18 @@ test("later skills, unknown skills, and code stay literal", async () => {
     const later = await run("$tdd $other");
     assert.equal(later.result.action, "transform");
     if (later.result.action === "transform") {
-      assert.equal(parseSkillBlock(later.result.text)?.userMessage, "$other");
+      const block = parseSkillBlock(later.result.text);
+      assert.equal(block?.name, "tdd, other");
+      assert.equal(block?.userMessage, "$tdd $other");
     }
 
     assert.deepEqual((await run("$nope")).result, { action: "continue" });
-    assert.deepEqual((await run("$nope $tdd")).result, { action: "continue" });
+    const second = await run("$nope $tdd");
+    assert.equal(second.result.action, "transform");
+    if (second.result.action === "transform") {
+      assert.equal(parseSkillBlock(second.result.text)?.name, "tdd");
+      assert.equal(parseSkillBlock(second.result.text)?.userMessage, "$nope $tdd");
+    }
     assert.deepEqual((await run("```\n$tdd\n```")).result, { action: "continue" });
     assert.deepEqual((await run("`$tdd`")).result, { action: "continue" });
   } finally {
@@ -220,7 +227,7 @@ test("the configured skill trigger works and escaped triggers survive the block"
     const escaped = await setup(commands)("$tdd please \\$PATH");
     assert.equal(escaped.result.action, "transform");
     if (escaped.result.action === "transform") {
-      assert.equal(parseSkillBlock(escaped.result.text)?.userMessage, "please \\$PATH");
+      assert.equal(parseSkillBlock(escaped.result.text)?.userMessage, "$tdd please \\$PATH");
     }
 
     const settings = defaultSettings();
