@@ -1,6 +1,11 @@
 import { findCodeRanges, inRanges, isWhitespace, parse, triggerSpecs } from "./grammar.ts";
 import { resolve } from "./resolve.ts";
-import { proseStart, skillBlockBounds } from "./skill-expand.ts";
+import {
+  proseStart,
+  skillBlockBounds,
+  skillBlockNames,
+  stripSkillMentions,
+} from "./skill-expand.ts";
 import { liveTarget, targetKey } from "./target.ts";
 import type { Catalogs, ResolvedMention, Settings, Target } from "./types.ts";
 
@@ -268,25 +273,26 @@ function expandText(
   settings: Settings,
   allowRole = true,
 ): ExpandedText {
-  const hasToolTrigger = text.includes(settings.triggers.tool);
-  const hasRoleTrigger = text.includes(settings.triggers.role);
+  const base = stripSkillMentions(text, new Set(skillBlockNames(text)), settings);
+  const hasToolTrigger = base.includes(settings.triggers.tool);
+  const hasRoleTrigger = base.includes(settings.triggers.role);
   if (!hasToolTrigger && !hasRoleTrigger) {
-    return { text: unescapeExpandedText(text, settings), entries: [] };
+    return { text: unescapeExpandedText(base, settings), entries: [] };
   }
 
-  const { mentions } = parse(text, triggerSpecs(settings));
+  const { mentions } = parse(base, triggerSpecs(settings));
   const expandable = mentions.filter(
     (mention) => mention.class === "tool" || mention.class === "role",
   );
   if (expandable.length === 0) {
-    return { text: unescapeExpandedText(text, settings), entries: [] };
+    return { text: unescapeExpandedText(base, settings), entries: [] };
   }
 
   const resolved = resolve(expandable, catalogs, settings);
-  let expandedText = text;
+  let expandedText = base;
   let entries: Target[] = [];
   if (resolved.some((mention) => mention.mention.class === "tool")) {
-    const tools = expandTools(text, resolved, catalogs);
+    const tools = expandTools(base, resolved, catalogs);
     expandedText = tools.text;
     entries = tools.entries;
   }

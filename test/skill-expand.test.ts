@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseSkillBlock } from "@earendil-works/pi-coding-agent";
-import { buildSkillBlock, expandSkill, firstResolvedSkill } from "../src/core/skill-expand.ts";
+import {
+  buildSkillBlock,
+  expandSkill,
+  resolvedSkills,
+  skillBlockNames,
+  stripSkillMentions,
+} from "../src/core/skill-expand.ts";
 import { parse, triggerSpecs } from "../src/core/grammar.ts";
 import { resolve } from "../src/core/resolve.ts";
 import { defaultSettings } from "../src/core/settings.ts";
@@ -90,16 +96,23 @@ test("the canonical block is byte-exact and parses as Pi's native skill entry", 
   });
 });
 
-test("prose before or after a skill moves after the block", () => {
-  assert.equal(expanded("$tdd please review this").text, `${TDD}\n\nplease review this`);
-  assert.equal(expanded("please $tdd this").text, `${TDD}\n\nplease this`);
+test("the typed mention stays in the message after the block", () => {
+  assert.equal(expanded("$tdd please review this").text, `${TDD}\n\n$tdd please review this`);
+  assert.equal(expanded("please $tdd this").text, `${TDD}\n\nplease $tdd this`);
 });
 
-test("a skill on its own stands alone, and only the first skill mention expands", () => {
-  assert.equal(expanded("$tdd").text, TDD);
-  assert.equal(expanded("$tdd $other").text, `${TDD}\n\n$other`);
-  assert.equal(expanded("$nope $tdd").text, "$nope $tdd");
-  assert.equal(expanded("$nope $tdd").skillBlock, undefined);
+test("every resolved skill is attached and the row names them all", () => {
+  const both =
+    '<skill name="tdd, code-review" location="/abs/tdd/SKILL.md">\n' +
+    "References are relative to /abs/tdd.\n\n" +
+    "## tdd\n\n# TDD\n\nWrite tests.\n\n" +
+    "## code-review\n\nReferences are relative to /abs/review.\n\nReview carefully.\n" +
+    "</skill>";
+
+  assert.equal(expanded("$tdd").text, `${TDD}\n\n$tdd`);
+  assert.equal(expanded("$tdd $code-review").text, `${both}\n\n$tdd $code-review`);
+  assert.equal(expanded("$tdd $tdd").text, `${TDD}\n\n$tdd $tdd`);
+  assert.equal(expanded("$nope $tdd").text, `${TDD}\n\n$nope $tdd`);
   assert.equal(expanded("$nope").text, "$nope");
   assert.equal(expanded("$nope").skillBlock, undefined);
 });
@@ -109,13 +122,13 @@ test("code stays literal and the input seam keeps every escape for the transcrip
   assert.equal(expanded("`$tdd`").skillBlock, undefined);
   assert.equal(expanded("\\$tdd").text, "\\$tdd");
   assert.equal(expanded("\\$tdd").skillBlock, undefined);
-  assert.equal(expanded("$tdd \\$PATH").text, `${TDD}\n\n\\$PATH`);
+  assert.equal(expanded("$tdd \\$PATH").text, `${TDD}\n\n$tdd \\$PATH`);
 
   const escapedBody = new Map(sources);
   escapedBody.set("tdd", { ...sources.get("tdd")!, body: "Keep \\$PATH literally." });
   assert.equal(
     expanded("$tdd do it", defaultSettings(), escapedBody).text,
-    block("tdd", "Keep \\$PATH literally.") + "\n\ndo it",
+    block("tdd", "Keep \\$PATH literally.") + "\n\n$tdd do it",
   );
 });
 
@@ -160,14 +173,17 @@ test("a missing body lookup leaves the mention literal and reports the failure",
   assert.equal(missing.skillFailure?.name, "tdd");
 });
 
-test("firstResolvedSkill uses the first skill mention only", () => {
-  const { mentions } = parse("$tdd $nope $other", triggerSpecs(defaultSettings()));
+test("resolvedSkills takes every resolved skill once, in span order", () => {
+  const { mentions } = parse("$tdd $nope $tdd $code-review", triggerSpecs(defaultSettings()));
   const resolved = resolve(
     mentions.filter((mention) => mention.class === "skill"),
     catalogs,
     defaultSettings(),
   );
-  assert.equal(firstResolvedSkill(resolved)?.target?.label, "tdd");
+  assert.deepEqual(
+    resolvedSkills(resolved).map((mention) => mention.target?.label),
+    ["tdd", "code-review"],
+  );
 
   const later = parse("$nope $tdd", triggerSpecs(defaultSettings()));
   const laterResolved = resolve(
@@ -176,5 +192,25 @@ test("firstResolvedSkill uses the first skill mention only", () => {
     defaultSettings(),
   );
   assert.equal(laterResolved[1]?.status, "resolved");
-  assert.equal(firstResolvedSkill(laterResolved), undefined);
+  assert.deepEqual(
+    resolvedSkills(laterResolved).map((mention) => mention.target?.label),
+    ["tdd"],
+  );
+});
+
+test("the context seam strips attached skill mentions from model prose", () => {
+  const block =
+    '<skill name="tdd, code-review" location="/abs/tdd/SKILL.md">\n' +
+    "References are relative to /abs/tdd.\n\nBody.\n</skill>";
+  const text = `${block}\n\n$tdd $code-review &general do it`;
+
+  assert.deepEqual(skillBlockNames(text), ["tdd", "code-review"]);
+  assert.equal(
+    stripSkillMentions(text, new Set(skillBlockNames(text)), defaultSettings()),
+    `${block}\n\n&general do it`,
+  );
+  assert.equal(
+    stripSkillMentions(`${block}\n\n$nope do it`, new Set(["tdd"]), defaultSettings()),
+    `${block}\n\n$nope do it`,
+  );
 });

@@ -16,22 +16,26 @@ buys no rendering.
 
 Use two seams:
 
-- `$skill` expands in an `input` handler, block first, prose hoisted after
-  `\n\n`.
+- `$skill` expands in an `input` handler: one native block first, the full typed
+  message after `\n\n` with its mentions kept.
 - `%tool` and `&role` expand in a `context` handler, model-facing only; the
-  transcript keeps the typed tokens.
+  transcript keeps the typed tokens. That handler also strips attached skill
+  mentions from the model-facing prose.
 
 Both seams share the same parser, resolver and expansion contract. A skill block
 is opaque to the context seam.
 
 ## Consequences
 
-- The transcript is truthful: skills show Pi's native row; tools and roles show
-  what was typed.
-- `$skill` cannot stay inline. The prose moves after the block, and only one
-  skill per message can be represented.
-- The context seam must skip the skill block when expanding tools and roles.
-- Two wiring points instead of one, but one pure `expand` contract behind both.
+- The transcript is truthful: skills show Pi's native row plus the user's typed
+  message; tools and roles show what was typed.
+- `$skill` cannot stay inline; the typed message moves after the block. Every
+  distinct resolved skill can share one block whose row names them all, but the
+  row is still one collapsed Pi component.
+- The context seam must skip the skill block when expanding tools and roles, and
+  must strip attached skill mentions so the model does not see the token twice
+  and a leading role still dispatches.
+- Two wiring points instead of one, but one pure expansion contract behind both.
 
 The alternative — expand everything at `input` — was rejected because it would
 rewrite the transcript for no rendering benefit and would still not make

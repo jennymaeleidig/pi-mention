@@ -1,5 +1,5 @@
 import { colourSpans } from "./colors.ts";
-import { parse, triggerSpecs } from "./grammar.ts";
+import { parse, triggerSpecs, unescapePath } from "./grammar.ts";
 import { pathCandidates, resolve } from "./resolve.ts";
 import type { Catalogs, ColourSpan, Mention, Range, Settings, UrlSettings } from "./types.ts";
 
@@ -21,7 +21,8 @@ export interface MentionDocument {
 function probePaths(mentions: readonly Mention[], catalogs: Catalogs): void {
   for (const mention of mentions) {
     if (mention.class !== "path") continue;
-    for (const candidate of pathCandidates(mention.label)) {
+    const label = mention.quoted ? mention.label : unescapePath(mention.label);
+    for (const candidate of pathCandidates(label)) {
       catalogs.paths.probe(candidate);
     }
   }

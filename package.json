@@ -42,7 +42,7 @@
     "format:check": "prettier --check .",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "prepare": "husky || true"
+    "prepare": "command -v husky >/dev/null 2>&1 && husky || true"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

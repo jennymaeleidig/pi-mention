@@ -4,9 +4,10 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { expandSkill, firstResolvedSkill, skillBlockBounds } from "../core/skill-expand.ts";
+import { expandSkill, resolvedSkills, skillBlockBounds } from "../core/skill-expand.ts";
 import { parse, triggerSpecs } from "../core/grammar.ts";
 import { resolve } from "../core/resolve.ts";
+import { targetKey } from "../core/target.ts";
 import type { Settings, SkillSource } from "../core/types.ts";
 import type { SkillEntry } from "./catalogs/skills.ts";
 import type { SessionCatalogs } from "./session-catalogs.ts";
@@ -38,11 +39,11 @@ function notifyFailure(ctx: ExtensionContext, name: string): void {
  * Register the `$skill` input seam.
  *
  * Skills come from the live command list at send time. The adapter asks the
- * session catalogs for the live entry behind a resolved target, reads the
+ * session catalogs for the live entry behind every resolved target, reads each
  * SKILL.md and strips its frontmatter; the pure expander builds the canonical
- * block. Unresolved, excluded, later, missing or unrepresentable skills stay
- * literal, an existing native block is left untouched, and the handler never
- * throws into pi's input pipeline.
+ * block. Unresolved, excluded, missing or unrepresentable skills stay literal,
+ * an existing native block is left untouched, and the handler never throws into
+ * pi's input pipeline.
  */
 export function installSkillInput(
   pi: ExtensionAPI,
@@ -64,15 +65,23 @@ export function installSkillInput(
     if (skills.length === 0) return { action: "continue" };
 
     const resolved = resolve(skills, session.catalogs, settings);
-    const selected = firstResolvedSkill(resolved)?.target;
-    const entry = selected ? session.skillEntry(selected) : undefined;
     // A pathless skill stays in the colour and picker catalogs but has no
-    // SKILL.md to expand. It is unresolved here, exactly as before.
-    if (!entry) return { action: "continue" };
-    const source = await readSkill(entry);
+    // SKILL.md to expand. Drop it here so it stays literal silently.
+    const selected = resolvedSkills(resolved).filter(
+      (mention) => session.skillEntry(mention.target!) !== undefined,
+    );
+    if (selected.length === 0) return { action: "continue" };
 
-    const expanded = expandSkill(event.text, resolved, {
-      skillSource: () => source,
+    const sources = new Map<string, SkillSource>();
+    for (const mention of selected) {
+      const target = mention.target!;
+      const entry = session.skillEntry(target);
+      const source = entry ? await readSkill(entry) : undefined;
+      if (source) sources.set(targetKey(target), source);
+    }
+
+    const expanded = expandSkill(event.text, selected, {
+      skillSource: (target) => sources.get(targetKey(target)),
     });
     if (!expanded.skillBlock) {
       if (expanded.skillFailure) notifyFailure(ctx, expanded.skillFailure.name);

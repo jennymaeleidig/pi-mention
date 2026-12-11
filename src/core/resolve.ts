@@ -1,4 +1,4 @@
-import { isPunctuationOnly } from "./grammar.ts";
+import { isPunctuationOnly, unescapePath } from "./grammar.ts";
 import type { Catalogs, Mention, ResolvedMention, Settings, Target } from "./types.ts";
 
 function entriesFor(mention: Mention, catalogs: Catalogs): readonly Target[] {
@@ -72,6 +72,17 @@ function longestPath(
   return undefined;
 }
 
+/** The number of raw characters that unescape to `length` code units. */
+function rawPrefixLength(raw: string, length: number): number | undefined {
+  let index = 0;
+  let out = 0;
+  while (index < raw.length && out < length) {
+    index += raw[index] === "\\" && index + 1 < raw.length ? 2 : 1;
+    out += 1;
+  }
+  return out === length ? index : undefined;
+}
+
 function resolvedMention(
   mention: Mention,
   target: Target,
@@ -98,9 +109,26 @@ function resolveOne(mention: Mention, catalogs: Catalogs, settings: Settings): R
   }
 
   if (mention.class === "path") {
-    const hit = longestPath(mention.label, catalogs.paths);
+    const label = mention.quoted ? mention.label : unescapePath(mention.label);
+    const hit = longestPath(label, catalogs.paths);
     if (!hit) return { mention, status: "unresolved" };
-    return resolvedMention(mention, hit.target, "resolved", hit.label);
+    if (mention.quoted) {
+      return resolvedMention(mention, hit.target, "resolved", hit.label);
+    }
+    const rawLength = rawPrefixLength(mention.label, hit.label.length);
+    if (rawLength === undefined) return { mention, status: "unresolved" };
+    return {
+      mention: {
+        ...mention,
+        label: mention.label.slice(0, rawLength),
+        span: {
+          start: mention.span.start,
+          end: mention.span.start + mention.trigger.length + rawLength,
+        },
+      },
+      status: "resolved",
+      target: hit.target,
+    };
   }
 
   if (mention.class === "tool" && mention.label.endsWith(":")) {

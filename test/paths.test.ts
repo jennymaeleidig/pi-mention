@@ -17,6 +17,7 @@ test("has is a pure cache read and probe starts the stat", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pi-mention-paths-"));
   try {
     writeFileSync(join(dir, "exists.ts"), "");
+    writeFileSync(join(dir, "my notes.md"), "");
     const catalog = pathCatalog(dir);
     let changes = 0;
     catalog.setOnChange(() => changes++);
@@ -30,6 +31,9 @@ test("has is a pure cache read and probe starts the stat", async () => {
     await waitFor(() => catalog.has("exists.ts"));
     assert.equal(catalog.version, 1);
     assert.equal(changes, 1);
+
+    catalog.probe("my notes.md");
+    await waitFor(() => catalog.has("my notes.md"));
 
     catalog.probe("missing.ts");
     await waitFor(() => catalog.version === 2);

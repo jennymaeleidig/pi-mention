@@ -52,6 +52,22 @@ test("a path label is a non-whitespace run", () => {
   assert.deepEqual(spans(text), ["@src/foo.ts.", "@docs/nope.md"]);
 });
 
+test("a backslash-escaped space stays inside one path label", () => {
+  const text = "@/tmp/Copied\\ Screenshots/Screenshot\\ 2026-11-24\\ at\\ 12.42.06.png next";
+  const parsed = parse(text, SPECS);
+  assert.equal(parsed.mentions.length, 1);
+  const [mention] = parsed.mentions;
+  assert.equal(mention?.class, "path");
+  assert.equal(
+    text.slice(mention?.span.start, mention?.span.end),
+    "@/tmp/Copied\\ Screenshots/Screenshot\\ 2026-11-24\\ at\\ 12.42.06.png",
+  );
+  assert.equal(
+    mention?.label,
+    "/tmp/Copied\\ Screenshots/Screenshot\\ 2026-11-24\\ at\\ 12.42.06.png",
+  );
+});
+
 test("mentions inside code are inert and code ranges are returned", () => {
   const text = "a `$x` b\n```\n$y\n```\n$z";
   const parsed = parse(text, SPECS);

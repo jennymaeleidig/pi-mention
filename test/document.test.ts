@@ -101,3 +101,21 @@ test("the whole document keeps document-order spans as well as lines", () => {
   );
   assert.equal(document.lines.length, 2);
 });
+
+test("an escaped-space path is painted as one path span", () => {
+  const probes: string[] = [];
+  const live: Catalogs = {
+    ...catalogs,
+    paths: {
+      has: (label) => label === "my notes/today.md",
+      probe: (label) => probes.push(label),
+    },
+  };
+  const text = "see @my\\ notes/today.md now";
+  const [spans] = colourLines(text, live);
+  assert.deepEqual(
+    spans?.map((span) => [text.slice(span.start, span.end), span.role]),
+    [["@my\\ notes/today.md", "mdLinkUrl"]],
+  );
+  assert.deepEqual(probes, ["my notes/today.md"]);
+});

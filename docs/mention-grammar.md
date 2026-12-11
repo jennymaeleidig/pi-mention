@@ -14,7 +14,7 @@ never a mention: it may open the picker, but it stays literal on send.
 | Token class | Trigger | Label                                                                 | Expandable |
 | ----------- | ------- | --------------------------------------------------------------------- | ---------- |
 | Skill       | `$`     | `[A-Za-z0-9][A-Za-z0-9._-]*`                                          | yes        |
-| Path        | `@`     | a non-whitespace run, or `@"..."` for a path containing spaces        | no         |
+| Path        | `@`     | a non-whitespace run with `\ ` escapes, or `@"..."` for spaces        | no         |
 | Tool        | `%`     | one or two segments of `[A-Za-z0-9][A-Za-z0-9._-]*`, separated by `:` | yes        |
 | Agent role  | `&`     | `[A-Za-z0-9][A-Za-z0-9._-]*`                                          | yes        |
 | URL         | none    | whatever the URL detector matches                                     | no         |
@@ -74,17 +74,24 @@ If no eligible prefix resolves, the whole token is one unresolved span. A path
 that genuinely ends in punctuation wins when the file exists, because the whole
 token is the longest resolving prefix.
 
-## Whitespace and quoted paths
+## Whitespace and escaped paths
 
-Expandable labels never contain spaces. A path containing spaces uses the
-quoted form pi core already recognises for attachments:
+Expandable labels never contain spaces. A path containing spaces uses one of
+two forms:
 
 ```
 @"my notes/today.md"
+@my\ notes/today.md
 ```
 
-The quoted form is coloured but never expanded. `$"my skill"` is not a quoted
-form: the editor closes the token at the space, and the mention stays literal.
+The quoted form is pi core's attachment form. The escaped form is what a
+terminal drag-and-drop writes: a backslash escapes the next character, so an
+escaped space stays inside the path label and the span covers the whole token.
+Resolution unescapes backslash pairs before the filesystem check. Neither path
+form expands.
+
+`$"my skill"` is not a quoted skill form: the editor closes the token at the
+space, and the mention stays literal.
 
 ## Escape
 
@@ -112,10 +119,10 @@ Mentions are read left to right and do not overlap; the longest match at a
 position wins. Duplicate targets are expanded at every occurrence and deduped
 where the expansion contract says so.
 
-Only one native skill block can be parsed per message. The **first** `$skill`
-mention is the only one eligible; later `$skill` mentions stay literal and never
-expand, even when the first mention does not resolve. A later mention that
-names a real skill is still coloured as a skill.
+Every distinct resolved `$skill` mention joins one native skill block, whose row
+names them all. Later skill mentions are no longer discarded: they are attached
+too, and repeated targets are attached once. Unresolved and excluded skills stay
+literal. A mention that names a real skill is coloured as a skill either way.
 
 ## URLs
 
