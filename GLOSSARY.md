@@ -116,6 +116,14 @@ _Avoid_: Backslash path, shell path
 A tool the model can call, named by a tool label.
 _Avoid_: Function, capability, action
 
+**Server**:
+The namespace a tool belongs to, named by its alias; a server mention names it without naming a tool.
+_Avoid_: Provider, service, backend
+
+**Server mention**:
+The `%` form that names a Server, such as `%kagi`. It expands briefly, without listing its tools.
+_Avoid_: Root mention, provider mention, group mention
+
 **Registered name**:
 The identifier the model must use to call a tool.
 _Avoid_: Tool name, full name, canonical name

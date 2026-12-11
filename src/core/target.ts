@@ -6,6 +6,11 @@ export function targetKey(target: Target): string {
   return target.name ?? target.label;
 }
 
+/** The one-line tool count a server root carries in the picker and the block. */
+export function toolCountLabel(target: Target): string {
+  return target.toolCount === 1 ? "1 tool" : `${target.toolCount ?? 0} tools`;
+}
+
 /**
  * True when two catalog entries denote the same target: same class and
  * registered name. A Catalog has one entry per registered name, so source-scope

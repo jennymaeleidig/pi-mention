@@ -106,6 +106,34 @@ One `<tool_mentions>` block is appended after the prose.
 - The transcript keeps the typed `%tool` tokens; only the expanded message has
   the registered names and the block.
 
+## Server
+
+A resolved server mention is replaced inline by its backticked alias. It
+contributes one entry to the same `<tool_mentions>` block, rendered by the
+tool-block renderer.
+
+```text
+<tool_mentions>
+- `kagi` (2 tools) — call the declared ones directly; reach the rest inside a codemode script. Search the web and fetch pages.
+- `other` (3 tools) — not declared to you. Reach it inside a codemode script: `describeNamespace("other")` then `await tools.<identifier>(...)`.
+</tool_mentions>
+```
+
+- A server root exists for a namespace with at least one catalog-visible tool.
+  Its alias is the label; the raw namespace id is never mentionable.
+- The bullet carries the alias, the reachable tool count, one route clause and
+  the namespace summary when present. The summary is the namespace's
+  instructions collapsed to one line, else its description, else nothing.
+- `direct` means at least one reachable tool is direct: "call the declared ones
+  directly; reach the rest inside a codemode script." Otherwise the server is
+  `indirect`: the codemode route, with `describeNamespace("<alias>")` then
+  `await tools.<identifier>(...)`.
+- No tool names, identifiers or signatures are enumerated.
+- A server root and its tools are distinct targets: mentioning both yields both
+  bullets, in first-occurrence order.
+- The transcript keeps the typed `%server`; only the expanded message has the
+  alias and the block.
+
 ## Agent role
 
 Only a leading role mention expands: the first non-whitespace token of the
@@ -150,6 +178,8 @@ The user selected the `general` role but gave no task. Do not call the `subagent
 | `$tdd please \$PATH`             | skill `tdd`           | skill block + `\n\nplease $PATH`                       | `[skill] tdd` row + `$tdd please \$PATH`      |
 | `%bash list files`               | tool `bash`, direct   | `` `bash` list files `` + tool block                   | `%bash list files`                            |
 | `%kagi:kagi_search_fetch cats`   | tool, indirect        | `` `mcp__kagi__kagi_search_fetch` cats `` + tool block | `%kagi:kagi_search_fetch cats`                |
+| `%kagi list`                     | server `kagi`, direct | `` `kagi` list `` + tool block                         | `%kagi list`                                  |
+| `%kagi %kagi:kagi_search_fetch`  | server + tool         | `` `kagi` `mcp__kagi__kagi_search_fetch` `` + block    | `%kagi %kagi:kagi_search_fetch`               |
 | `%bash %bash`                    | tool `bash`           | `` `bash` `bash` `` + one tool block entry             | `%bash %bash`                                 |
 | `%bash, please`                  | tool `bash`           | `` `bash`, please `` + tool block                      | `%bash, please`                               |
 | `&general summarise this`        | role `general`        | dispatch prefix + `\n\nsummarise this`                 | `&general summarise this`                     |

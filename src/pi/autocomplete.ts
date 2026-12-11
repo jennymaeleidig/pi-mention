@@ -8,7 +8,7 @@ import {
 import { isLabel, isToolLabel, scanMentionEnd, type TriggerSpec } from "../core/grammar.ts";
 import { findPickerToken, orderMatches, rankTargets } from "../core/picker.ts";
 import { isExcluded } from "../core/resolve.ts";
-import { targetKey } from "../core/target.ts";
+import { targetKey, toolCountLabel } from "../core/target.ts";
 import type { PickerClass, SelectionHistory } from "../core/selection.ts";
 import type { Catalogs, Settings, Target } from "../core/types.ts";
 import { SKILL_COMMAND_PREFIX } from "./catalogs/skills.ts";
@@ -82,6 +82,28 @@ function completionSuffix(after: string, suffix: string): string {
   return TERMINATOR.test(after) ? "" : suffix;
 }
 
+/** Keep a server root above its own tools even when ranking moves a tool up. */
+function placeServerRoots(targets: readonly Target[]): Target[] {
+  const ordered = [...targets];
+  for (const root of ordered.filter((target) => target.serverRoot && target.server)) {
+    const rootIndex = ordered.indexOf(root);
+    const toolIndex = ordered.findIndex(
+      (target) => target.class === "tool" && !target.serverRoot && target.server === root.server,
+    );
+    if (toolIndex >= 0 && toolIndex < rootIndex) {
+      ordered.splice(rootIndex, 1);
+      ordered.splice(toolIndex, 0, root);
+    }
+  }
+  return ordered;
+}
+
+/** A server row shows its size; a tool row shows its description. */
+function itemDescription(target: Target): string | undefined {
+  if (!target.serverRoot) return target.description;
+  return toolCountLabel(target);
+}
+
 export interface AutocompleteOptions {
   settings: Settings;
   catalogs: () => CatalogView;
@@ -135,24 +157,27 @@ export function createMentionAutocomplete(
         .filter((target) => provider.accepts(target.label))
         .filter((target) => !isExcluded(target, options.settings));
       const ranking = { pinned: provider.pinned, projectFirst: provider.projectFirst };
-      const ranked = token.query
-        ? orderMatches(
-            fuzzyFilter([...targets], token.query, (target) => target.label),
-            ranking,
-          )
-        : rankTargets(targets, {
-            ...ranking,
-            strategy: options.settings.ranking.strategy,
-            history: options.history.get(provider.class),
-            now: options.now?.() ?? Date.now(),
-          });
+      const ranked = placeServerRoots(
+        token.query
+          ? orderMatches(
+              fuzzyFilter([...targets], token.query, (target) => target.label),
+              ranking,
+            )
+          : rankTargets(targets, {
+              ...ranking,
+              strategy: options.settings.ranking.strategy,
+              history: options.history.get(provider.class),
+              now: options.now?.() ?? Date.now(),
+            }),
+      );
       if (ranked.length === 0) return null;
 
       const items = ranked.map((target) => {
+        const description = itemDescription(target);
         const item: AutocompleteItem = {
           value: `${provider.trigger}${target.label}`,
           label: target.label,
-          ...(target.description ? { description: target.description } : {}),
+          ...(description ? { description } : {}),
         };
         chosen.set(item, { provider, target });
         return item;

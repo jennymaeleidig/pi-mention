@@ -44,6 +44,12 @@ export interface Target {
   identifier?: string;
   /** The one-line signature the tool block carries. */
   signature?: string;
+  /** True when this tool-class target names a server root rather than one tool. */
+  serverRoot?: boolean;
+  /** A server root's number of catalog-visible tools. */
+  toolCount?: number;
+  /** A server root's capabilities summary, already collapsed to one line. */
+  summary?: string;
 }
 
 export type Resolution = "resolved" | "unresolved" | "excluded";

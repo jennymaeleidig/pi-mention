@@ -27,8 +27,9 @@ the token. URLs are colour-only and are never expanded.
 
 A triggered mention is a trigger followed by a label, with no closing
 delimiter (the quoted path form adds a closing quote): `$tdd`, `@src/index.ts`,
-`%read`, `%kagi:kagi_search_fetch`, `&general`. A URL is detected without a
-trigger and is never expanded: `https://example.com`.
+`%read`, `%kagi:kagi_search_fetch`, `%kagi`, `&general`. A server root
+(`%kagi`) names the server without choosing one of its tools. A URL is
+detected without a trigger and is never expanded: `https://example.com`.
 
 ## Install
 
@@ -169,6 +170,7 @@ class.
 | Path        | Quoted path  | `@`     | `@"my notes/today.md"`    | path colour  | never              | Same as path; this is the form for a path containing spaces.                                                                                                                       |
 | Path        | Escaped path | `@`     | `@my\ notes/today.md`     | path colour  | never              | Same as path; terminal drag-and-drop escapes the spaces and the whole token is one span.                                                                                           |
 | Tool        | Tool         | `%`     | `%read`                   | tool colour  | `context`          | Transcript keeps `%read`. Expanded: `` `read` `` inline, plus one `<tool_mentions>` block after the prose.                                                                         |
+| Tool        | Server root  | `%`     | `%kagi`                   | tool colour  | `context`          | Transcript keeps `%kagi`. Expanded: `` `kagi` `` inline, plus one brief server line with its tool count, route and capabilities summary.                                           |
 | Tool        | Server tool  | `%`     | `%kagi:kagi_search_fetch` | tool colour  | `context`          | Same as tool. An indirect server tool is mentionable only while `codemode` is active; the model is told to reach it inside a codemode script.                                      |
 | Agent role  | Agent role   | `&`     | `&general`                | role colour  | `context`, leading | Transcript keeps `&general`. Expanded: a `[subagent dispatch: role "general"]` prefix, then the task.                                                                              |
 | URL         | URL          | none    | `https://example.com`     | URL colour   | never              | Both keep the URL literal.                                                                                                                                                         |

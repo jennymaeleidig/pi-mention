@@ -11,6 +11,9 @@ host TUI, which the suite cannot drive.
 - [ ] A pathless or unresolved `$skill` stays literal without a notice.
 - [ ] `%tool` expands inline and produces one `<tool_mentions>` block.
 - [ ] A repeated `%tool` is replaced every time but listed once.
+- [ ] `%server` resolves to its server root, expands inline to the alias, and
+      produces one brief server line with its tool count and route.
+- [ ] The server row appears above that server's tools in the picker.
 - [ ] A leading `&role` becomes the dispatch prefix; a later role stays literal.
 - [ ] `\` escapes survive the transcript and disappear from the model message.
 - [ ] Skills, tools, roles, paths and URLs use their configured colours.

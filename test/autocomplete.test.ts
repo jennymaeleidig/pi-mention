@@ -29,7 +29,17 @@ const catalogs: CatalogView = {
       class: "tool",
       label: "kagi:kagi_search_fetch",
       name: "mcp__kagi__kagi_search_fetch",
+      server: "kagi",
       description: "Search the web",
+    },
+    {
+      class: "tool",
+      label: "kagi",
+      server: "kagi",
+      serverRoot: true,
+      toolCount: 1,
+      reach: "indirect",
+      summary: "Search the web",
     },
   ],
   roles: [{ class: "role", label: "general", description: "General-purpose agent" }],
@@ -106,8 +116,9 @@ test("each trigger opens its own class with the short label as the value", async
   assert.equal(skills?.items[0]?.description, "Test-driven development");
 
   const tools = await suggest(provider, ["%"]);
-  assert.deepEqual(values(tools), ["%bash", "%kagi:kagi_search_fetch"]);
-  assert.equal(tools?.items[1]?.description, "Search the web");
+  assert.deepEqual(values(tools), ["%bash", "%kagi", "%kagi:kagi_search_fetch"]);
+  assert.equal(tools?.items[1]?.description, "1 tool");
+  assert.equal(tools?.items[2]?.description, "Search the web");
 
   const roles = await suggest(provider, ["&"]);
   assert.deepEqual(values(roles), ["&general"]);
@@ -193,13 +204,13 @@ test("exclusions remove a target from the picker by label or registered name", a
   const { provider } = picker({ settings });
 
   assert.deepEqual(values(await suggest(provider, ["$"])), ["$code-review", "$alpha"]);
-  assert.deepEqual(values(await suggest(provider, ["%"])), ["%bash"]);
+  assert.deepEqual(values(await suggest(provider, ["%"])), ["%bash", "%kagi"]);
   assert.equal(await suggest(provider, ["&"]), null);
 
   const byLabel = defaultSettings();
   byLabel.exclude.tools = ["bash"];
   const labelled = picker({ settings: byLabel }).provider;
-  assert.deepEqual(values(await suggest(labelled, ["%"])), ["%kagi:kagi_search_fetch"]);
+  assert.deepEqual(values(await suggest(labelled, ["%"])), ["%kagi", "%kagi:kagi_search_fetch"]);
 });
 
 test("pinned targets stay first for a non-empty fuzzy query", async () => {
@@ -287,4 +298,35 @@ test("slash autocomplete hides skill commands by default and can keep them", asy
     history: store.history,
   });
   assert.equal(await suggest(none, ["/"]), null);
+});
+
+test("the server root row precedes its tools and completes to the alias", async () => {
+  const { provider, store } = picker();
+  const tools = await suggest(provider, ["%"]);
+  assert.deepEqual(values(tools), ["%bash", "%kagi", "%kagi:kagi_search_fetch"]);
+
+  const root = tools?.items.find((item) => item.value === "%kagi");
+  assert.ok(root);
+  const inserted = provider.applyCompletion(["%ka"], 0, 3, root, "%ka");
+  assert.deepEqual(inserted.lines, ["%kagi "]);
+  assert.deepEqual(store.recorded, [{ class: "tool", label: "kagi", now: 0 }]);
+});
+
+test("a pinned server root ranks like a tool and stays ahead of its tools", async () => {
+  const settings = defaultSettings();
+  settings.ranking.pinned.tools = ["kagi"];
+  settings.ranking.strategy = "sourceOrder";
+  const { provider } = picker({ settings });
+  assert.deepEqual(values(await suggest(provider, ["%"])), [
+    "%kagi",
+    "%bash",
+    "%kagi:kagi_search_fetch",
+  ]);
+});
+
+test("an excluded server root is omitted from the picker without hiding its tools", async () => {
+  const settings = defaultSettings();
+  settings.exclude.tools = ["kagi"];
+  const { provider } = picker({ settings });
+  assert.deepEqual(values(await suggest(provider, ["%"])), ["%bash", "%kagi:kagi_search_fetch"]);
 });

@@ -106,13 +106,15 @@ test("an active deferred tool is direct", () => {
 test("an inactive MCP tool is indirect through an active codemode", () => {
   const targets = catalog([kagiSearch(), codemode(true)], ["codemode"]);
   assert.deepEqual(
-    targets.map((target) => ({
-      label: target.label,
-      name: target.name,
-      server: target.server,
-      reach: target.reach,
-      identifier: target.identifier,
-    })),
+    targets
+      .filter((target) => !target.serverRoot)
+      .map((target) => ({
+        label: target.label,
+        name: target.name,
+        server: target.server,
+        reach: target.reach,
+        identifier: target.identifier,
+      })),
     [
       {
         label: "kagi:kagi_search_fetch",
@@ -177,4 +179,95 @@ test("a tool keeps its description beside its registered name", () => {
       description: "Read a file",
     },
   ]);
+});
+
+function kagiTool(name: string, exposure: Exposure, options: ToolOptions = {}): ToolInfo {
+  return tool(name, exposure, {
+    ...options,
+    namespace: {
+      name: "mcp__kagi",
+      aliases: ["kagi"],
+      description: "Search the web",
+      ...options.namespace,
+    },
+  });
+}
+
+const kagiRoot = (targets: ReturnType<typeof catalog>) =>
+  targets.find((target) => target.serverRoot && target.server === "kagi");
+
+test("a namespace with a reachable tool emits one server root after the tools", () => {
+  const search = kagiTool("mcp__kagi__kagi_search_fetch", "deferred");
+  const summarise = kagiTool("mcp__kagi__kagi_summarize", "deferred");
+  const targets = catalog([search, summarise, codemode(true)], ["codemode"]);
+  const root = kagiRoot(targets);
+
+  assert.deepEqual(root, {
+    class: "tool",
+    label: "kagi",
+    server: "kagi",
+    reach: "indirect",
+    toolCount: 2,
+    serverRoot: true,
+    summary: "Search the web",
+  });
+  assert.deepEqual(
+    targets.map((target) => target.label),
+    ["kagi:kagi_search_fetch", "kagi:kagi_summarize", "codemode", "kagi"],
+  );
+});
+
+test("a namespace with no catalog-visible tool emits no server root", () => {
+  assert.equal(kagiRoot(catalog([kagiTool("mcp__kagi__hidden", "hidden")], [])), undefined);
+  assert.equal(
+    kagiRoot(catalog([kagiTool("mcp__kagi__search", "deferred"), toolSearch()], ["tool_search"])),
+    undefined,
+  );
+});
+
+test("a server root counts only its catalog-visible tools", () => {
+  const visible = kagiTool("mcp__kagi__visible", "deferred");
+  const hidden = kagiTool("mcp__kagi__hidden", "hidden");
+  const root = kagiRoot(catalog([visible, hidden, codemode(true)], ["codemode"]));
+  assert.equal(root?.toolCount, 1);
+});
+
+test("a server root prefers collapsed instructions over the description", () => {
+  const search = kagiTool("mcp__kagi__search", "deferred", {
+    namespace: {
+      name: "mcp__kagi",
+      aliases: ["kagi"],
+      description: "Search the web",
+      instructions: "Use search first.\nThen fetch the result.",
+    },
+  });
+  assert.equal(
+    kagiRoot(catalog([search, codemode(true)], ["codemode"]))?.summary,
+    "Use search first. Then fetch the result.",
+  );
+});
+
+test("a server root omits an absent summary and is direct when any visible tool is direct", () => {
+  const search = tool("mcp__kagi__search", "deferred", {
+    namespace: { name: "mcp__kagi", aliases: ["kagi"] },
+  });
+  const targets = catalog([search, codemode(true)], ["codemode", "mcp__kagi__search"]);
+  const root = kagiRoot(targets);
+  assert.equal(root?.summary, undefined);
+  assert.equal(root?.reach, "direct");
+});
+
+test("a namespace without an alias emits no server root", () => {
+  const docs = tool("mcp__docs__lookup", "deferred", {
+    namespace: { name: "mcp__docs", description: "Read docs" },
+  });
+  const targets = catalog([docs, codemode(true)], ["codemode"]);
+  assert.equal(
+    targets.some((target) => target.serverRoot),
+    false,
+  );
+  assert.deepEqual(
+    targets.map((target) => target.label),
+    ["docs:lookup", "codemode"],
+  );
 });

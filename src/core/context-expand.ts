@@ -1,7 +1,7 @@
 import { findCodeRanges, inRanges, isWhitespace, parse, triggerSpecs } from "./grammar.ts";
 import { resolve } from "./resolve.ts";
 import { proseStart, skillBlockBounds, skillBlockNames } from "./skill-expand.ts";
-import { liveTarget, targetKey } from "./target.ts";
+import { liveTarget, targetKey, toolCountLabel } from "./target.ts";
 import type { Catalogs, Range, ResolvedMention, Settings, Target } from "./types.ts";
 
 /** One content part the context seam can carry. Extra fields pass through. */
@@ -187,8 +187,22 @@ function toolFallbackSignature(target: Target): string {
   );
 }
 
+/** One server-root entry: its tool count, one route clause and its summary. */
+function serverBlockLine(target: Target): string {
+  const alias = targetKey(target);
+  const count = toolCountLabel(target);
+  const route =
+    target.reach === "indirect"
+      ? "not declared to you. Reach it inside a codemode script: " +
+        `\`describeNamespace("${alias}")\` then \`await tools.<identifier>(...)\`.`
+      : "call the declared ones directly; reach the rest inside a codemode script.";
+  const summary = target.summary ? ` ${target.summary}` : "";
+  return `- \`${alias}\` (${count}) — ${route}${summary}`;
+}
+
 /** One tool-block entry: direct wording, or the codemode route when indirect. */
 function toolBlockLine(target: Target): string {
+  if (target.serverRoot) return serverBlockLine(target);
   const name = targetKey(target);
   if (target.reach === "indirect") {
     const identifier = target.identifier ?? name;

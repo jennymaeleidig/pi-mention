@@ -403,3 +403,102 @@ test("a part of only attached skills leaves the next part free to dispatch", () 
   assert.equal(content[0]?.text, block);
   assert.equal(content[1]?.text, dispatch("general", "do it"));
 });
+
+function serverRoot(overrides: Partial<Target> = {}): Target {
+  return {
+    class: "tool",
+    label: "kagi",
+    server: "kagi",
+    reach: "direct",
+    toolCount: 2,
+    serverRoot: true,
+    summary: "Search the web and fetch pages.",
+    ...overrides,
+  };
+}
+
+function serverCatalogs(root: Target, tools: readonly Target[] = [kagi]): Catalogs {
+  return {
+    skills: [],
+    tools: [root, ...tools],
+    roles: [],
+    paths: { has: () => false, probe: () => {} },
+  };
+}
+
+const directServerLine =
+  "- `kagi` (2 tools) — call the declared ones directly; " +
+  "reach the rest inside a codemode script. Search the web and fetch pages.";
+const indirectServerLine =
+  "- `kagi` (2 tools) — not declared to you. " +
+  'Reach it inside a codemode script: `describeNamespace("kagi")` then ' +
+  "`await tools.<identifier>(...)`. Search the web and fetch pages.";
+
+test("a direct server root expands inline and to one brief block bullet", () => {
+  const live = serverCatalogs(serverRoot());
+  assert.equal(
+    expanded("%kagi search cats", defaultSettings(), live).text,
+    "`kagi` search cats\n\n" + block(directServerLine),
+  );
+});
+
+test("an indirect server root names the codemode route and the alias", () => {
+  const live = serverCatalogs(serverRoot({ reach: "indirect" }));
+  assert.equal(
+    expanded("%kagi search cats", defaultSettings(), live).text,
+    "`kagi` search cats\n\n" + block(indirectServerLine),
+  );
+});
+
+test("a mixed server root uses the direct route clause", () => {
+  const live = serverCatalogs(serverRoot({ reach: "direct" }), [read, kagi]);
+  assert.equal(
+    expanded("%kagi", defaultSettings(), live).text,
+    "`kagi`\n\n" + block(directServerLine),
+  );
+});
+
+test("a server root without a summary omits it", () => {
+  const root = serverRoot({ reach: "indirect" });
+  delete root.summary;
+  const live = serverCatalogs(root);
+  assert.equal(
+    expanded("%kagi", defaultSettings(), live).text,
+    "`kagi`\n\n" +
+      block(
+        "- `kagi` (2 tools) — not declared to you. " +
+          'Reach it inside a codemode script: `describeNamespace("kagi")` then ' +
+          "`await tools.<identifier>(...)`.",
+      ),
+  );
+});
+
+test("repeated server roots are replaced every time and listed once", () => {
+  const live = serverCatalogs(serverRoot());
+  assert.equal(
+    expanded("%kagi %kagi", defaultSettings(), live).text,
+    "`kagi` `kagi`\n\n" + block(directServerLine),
+  );
+});
+
+test("a server root and one of its tools produce distinct bullets in occurrence order", () => {
+  const live = serverCatalogs(serverRoot());
+  assert.equal(
+    expanded("%kagi %kagi:kagi_search_fetch", defaultSettings(), live).text,
+    "`kagi` `mcp__kagi__kagi_search_fetch`\n\n" + block(directServerLine, indirectLine),
+  );
+});
+
+test("an unresolved, incomplete or excluded server root stays literal", () => {
+  const live = serverCatalogs(serverRoot());
+  assert.equal(expanded("%nope", defaultSettings(), live).text, "%nope");
+  assert.equal(expanded("%kagi:", defaultSettings(), live).text, "%kagi:");
+
+  const excluded = defaultSettings();
+  excluded.exclude.tools = ["kagi"];
+  assert.equal(expanded("%kagi", excluded, live).text, "%kagi");
+  assert.equal(
+    expanded("%kagi:kagi_search_fetch", excluded, live).text,
+    "`mcp__kagi__kagi_search_fetch`\n\n" + block(indirectLine),
+  );
+});

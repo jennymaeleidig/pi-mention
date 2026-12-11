@@ -8,6 +8,12 @@ import type { Target } from "../../core/types.ts";
 const SANITIZE = /[^A-Za-z0-9_]/g;
 const SIGNATURE_MAX_CHARS = 280;
 
+/** A namespace summary is a single line in the block. */
+function collapseOneLine(text: string | undefined): string | undefined {
+  const collapsed = text?.replace(/\s+/gu, " ").trim();
+  return collapsed ? collapsed : undefined;
+}
+
 function serverOf(tool: ToolInfo): string | undefined {
   const namespace = tool.namespace;
   if (!namespace) return undefined;
@@ -59,6 +65,13 @@ export function toolSignature(tool: ToolInfo): string {
   return flat.length <= SIGNATURE_MAX_CHARS ? flat : `${flat.slice(0, SIGNATURE_MAX_CHARS - 1)}…`;
 }
 
+interface ServerAccumulator {
+  alias: string;
+  count: number;
+  direct: boolean;
+  summary: string | undefined;
+}
+
 /** The color, picker and expansion catalogs share this reachability table. */
 export function toolCatalog(pi: ExtensionAPI): Target[] {
   try {
@@ -66,6 +79,7 @@ export function toolCatalog(pi: ExtensionAPI): Target[] {
     const active = new Set(pi.getActiveTools());
     const codemode = hasCodemodeReacher(tools, active);
     const byLabel = new Map<string, Target>();
+    const servers = new Map<string, ServerAccumulator>();
 
     for (const tool of tools) {
       if (tool.exposure === "hidden") continue;
@@ -94,8 +108,35 @@ export function toolCatalog(pi: ExtensionAPI): Target[] {
       if (server) target.server = server;
       if (tool.description) target.description = tool.description;
       byLabel.set(target.label, target);
+
+      const alias = tool.namespace?.aliases?.[0];
+      if (alias) {
+        const previous = servers.get(alias);
+        const summary =
+          collapseOneLine(tool.namespace?.instructions) ??
+          collapseOneLine(tool.namespace?.description);
+        servers.set(alias, {
+          alias,
+          count: (previous?.count ?? 0) + 1,
+          direct: (previous?.direct ?? false) || reach === "direct",
+          summary: previous?.summary ?? summary,
+        });
+      }
     }
-    return [...byLabel.values()];
+
+    const roots: Target[] = [...servers.values()].map((server) => {
+      const root: Target = {
+        class: "tool",
+        label: server.alias,
+        server: server.alias,
+        reach: server.direct ? "direct" : "indirect",
+        toolCount: server.count,
+        serverRoot: true,
+      };
+      if (server.summary) root.summary = server.summary;
+      return root;
+    });
+    return [...byLabel.values(), ...roots];
   } catch {
     return [];
   }

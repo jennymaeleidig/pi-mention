@@ -6,7 +6,17 @@ import type { Catalogs, Target } from "../src/core/types.ts";
 
 const base: Catalogs = {
   skills: [{ class: "skill", label: "wayfinder" }],
-  tools: [{ class: "tool", label: "read", name: "read" }],
+  tools: [
+    { class: "tool", label: "read", name: "read" },
+    {
+      class: "tool",
+      label: "kagi",
+      server: "kagi",
+      serverRoot: true,
+      toolCount: 1,
+      reach: "indirect",
+    },
+  ],
   roles: [{ class: "role", label: "general" }],
   paths: { has: () => false, probe: () => {} },
 };
@@ -77,4 +87,17 @@ test("the memo refreshes when the Catalog set or settings changes", () => {
   config = defaultSettings();
   config.colors.skill = "accent";
   assert.deepEqual(spansForLines(["$wayfinder"])[0], [{ start: 0, end: 10, role: "accent" }]);
+});
+
+test("a server root is coloured as a tool", () => {
+  const spansForLines = spansForLinesFactory(() => ({ catalogs: base, settings }));
+  assert.deepEqual(spansForLines(["%kagi"])[0], [{ start: 0, end: 5, role: "accent" }]);
+});
+
+test("an excluded server root is dim while its tools are unaffected", () => {
+  const excluded = defaultSettings();
+  excluded.exclude.tools = ["kagi"];
+  const spansForLines = spansForLinesFactory(() => ({ catalogs: base, settings: excluded }));
+  assert.deepEqual(spansForLines(["%kagi"])[0], [{ start: 0, end: 5, role: "dim" }]);
+  assert.deepEqual(spansForLines(["%read"])[0], [{ start: 0, end: 5, role: "accent" }]);
 });

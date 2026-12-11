@@ -25,6 +25,14 @@ const catalogs: Catalogs = {
       label: "kagi:kagi_search_fetch",
       name: "mcp__kagi__kagi_search_fetch",
     },
+    {
+      class: "tool",
+      label: "kagi",
+      server: "kagi",
+      serverRoot: true,
+      toolCount: 1,
+      reach: "indirect",
+    },
   ],
   roles: [{ class: "role", label: "general" }],
   paths: { has: (label) => paths.has(label), probe: () => {} },
@@ -161,4 +169,45 @@ test("an unresolved first skill does not hide a later resolving skill", () => {
     resolved.map((mention) => mention.status),
     ["unresolved", "resolved"],
   );
+});
+
+test("a one-segment tool label resolves the server root", () => {
+  const [resolved] = resolveText("%kagi search cats");
+  assert.equal(resolved?.status, "resolved");
+  assert.equal(resolved?.target?.label, "kagi");
+  assert.equal(resolved?.target?.serverRoot, true);
+  assert.equal(resolved?.mention.span.end, 5);
+});
+
+test("an exact tool label beats a same-named server root", () => {
+  const catalogsWithTool: Catalogs = {
+    ...catalogs,
+    tools: [
+      { class: "tool", label: "kagi", name: "kagi" },
+      {
+        class: "tool",
+        label: "kagi",
+        server: "kagi",
+        serverRoot: true,
+        toolCount: 1,
+        reach: "indirect",
+      },
+    ],
+  };
+  const [resolved] = resolve(parse("%kagi", SPECS).mentions, catalogsWithTool, defaultSettings());
+  assert.equal(resolved?.target?.name, "kagi");
+  assert.equal(resolved?.target?.serverRoot, undefined);
+});
+
+test("an excluded server root is excluded while its tools stay resolved", () => {
+  const settings = defaultSettings();
+  settings.exclude.tools = ["kagi"];
+
+  const [root] = resolveText("%kagi", settings);
+  assert.equal(root?.status, "excluded");
+  assert.equal(root?.target?.label, "kagi");
+
+  const [tool] = resolveText("%kagi:kagi_search_fetch", settings);
+  assert.equal(tool?.status, "resolved");
+  assert.equal(tool?.target?.label, "kagi:kagi_search_fetch");
 });

@@ -21,8 +21,10 @@ never a mention: it may open the picker, but it stays literal on send.
 
 - Labels are matched **case-sensitively**. The picker's fuzzy matching is
   case-insensitive.
+- A one-segment `%label` names a tool or a server root; an exact tool label of
+  the same length wins over a same-named server root.
 - `%server:tool` is two segments. A trailing colon (`%kagi:`) is an incomplete
-  chain, never a server mention and never a peeled `%kagi` plus `:`.
+  chain, never a peeled `%kagi` plus `:`.
 - Arguments are never part of a token. `$tdd this file` names the skill and
   leaves `this file` as prose; `&general summarise this` names the role and
   leaves the task as prose.
