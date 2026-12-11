@@ -45,7 +45,7 @@ To rewrite the message for the model, using the targets its mentions resolve to.
 _Avoid_: Substitute, transform, rewrite
 
 **Replace**:
-To put a tool's registered name in place of its mention. A special case of expansion; skills and agent roles do not replace.
+To put a tool's registered name in place of its mention. A special case of expansion; a skill mention instead becomes a Skill reference, and agent roles do not replace.
 _Avoid_: Substitute, swap
 
 **Catalog**:
@@ -99,6 +99,10 @@ _Avoid_: Command, prompt template
 **Skill block**:
 The anchored text block that pi renders as its native skill row.
 _Avoid_: Skill entry, skill card, skill header
+
+**Skill reference**:
+The backticked skill label that stands in the model-facing prose where an attached skill mention appeared after the leading run. The skill block carries the body; the reference keeps the pointer.
+_Avoid_: Mention, tag, link
 
 **Path**:
 A filesystem path, named by a path label. A path containing spaces uses the quoted or escaped form.

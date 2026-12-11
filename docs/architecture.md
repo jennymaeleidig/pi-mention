@@ -31,7 +31,7 @@ src/core/            no pi imports, no I/O
   resolve.ts         label + catalog -> target, path candidate order
   skill-expand.ts    $ skill block builder and input seam
   context-expand.ts  message-level context seam: % tool, & role,
-                     attached-skill stripping, escapes
+                     skill-reference rewriting, escapes
   target.ts          target identity and history lookup
   document.ts        text + catalogs + url detector -> spans and lines
   colors.ts          resolved mentions -> colour spans
@@ -104,7 +104,7 @@ frontmatter-stripped body); expansion itself never reads a file. The optional
 source keeps the seam pure while the pi adapter owns the I/O.
 
 `expandContextMessages` is the context seam's one interface. It owns per-part
-expansion, attached-skill stripping, the leading-role rule, one
+expansion, skill-reference rewriting, the leading-role rule, one
 `<tool_mentions>` block after the last text part of a message,
 first-occurrence deduplication, model-facing unescaping and change detection. It
 returns `undefined` when nothing changed, so the adapter can return no event

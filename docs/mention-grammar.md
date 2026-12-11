@@ -122,9 +122,11 @@ position wins. Duplicate targets are expanded at every occurrence and deduped
 where the expansion contract says so.
 
 Every distinct resolved `$skill` mention joins one native skill block, whose row
-names them all. Later skill mentions are no longer discarded: they are attached
-too, and repeated targets are attached once. Unresolved and excluded skills stay
-literal. A mention that names a real skill is coloured as a skill either way.
+names them all. Later skill mentions are attached too, and repeated targets are
+attached once. At the context seam a leading run of attached mentions is deleted,
+while every later one becomes a skill reference: its label in backticks, in
+place. Unresolved and excluded skills stay literal. A mention that names a real
+skill is coloured as a skill either way.
 
 ## URLs
 

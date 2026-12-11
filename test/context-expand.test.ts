@@ -389,6 +389,130 @@ test("attached skill mentions are stripped before tool and role expansion", () =
   );
 });
 
+test("a mid-sentence attached skill mention becomes a skill reference", () => {
+  const text = `${skillBlock}\n\nplease $tdd this`;
+
+  assert.equal(expanded(text).text, `${skillBlock}\n\nplease \`tdd\` this`);
+});
+
+const twoSkillsBlock = buildSkillBlock([
+  { name: "tdd", location: "/abs/tdd/SKILL.md", baseDir: "/abs/tdd", body: "# TDD" },
+  { name: "other", location: "/abs/other/SKILL.md", baseDir: "/abs/other", body: "# Other" },
+])!;
+
+test("a bare leading skill mention leaves the block with no prose", () => {
+  assert.equal(expanded(`${skillBlock}\n\n$tdd`).text, skillBlock);
+});
+
+test("a leading run of attached skill mentions is deleted as one", () => {
+  assert.equal(
+    expanded(`${twoSkillsBlock}\n\n$tdd $other do it`).text,
+    `${twoSkillsBlock}\n\ndo it`,
+  );
+});
+
+test("a leading run with no prose leaves the block alone", () => {
+  assert.equal(expanded(`${twoSkillsBlock}\n\n$tdd $other`).text, twoSkillsBlock);
+  assert.equal(expanded(`${twoSkillsBlock}\n\n$tdd $other $tdd`).text, twoSkillsBlock);
+});
+
+test("a leading run keeps punctuation that follows it", () => {
+  assert.equal(
+    expanded(`${twoSkillsBlock}\n\n$tdd $other, do it`).text,
+    `${twoSkillsBlock}, do it`,
+  );
+});
+
+test("an unresolved or excluded skill stays literal", () => {
+  const excluded = defaultSettings();
+  excluded.exclude.skills = ["tdd"];
+  assert.equal(expanded("$nope", excluded).text, "$nope");
+  assert.equal(expanded("please $tdd this", excluded).text, "please $tdd this");
+});
+
+test("a skill mention without a block stays literal, as a pathless skill does", () => {
+  assert.equal(expanded("please $tdd this").text, "please $tdd this");
+});
+
+test("a leading mention followed by a later reference deletes only the leading mention", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n$tdd please $tdd this`).text,
+    `${skillBlock}\n\nplease \`tdd\` this`,
+  );
+  assert.equal(
+    expanded(`${twoSkillsBlock}\n\n$tdd please $other this`).text,
+    `${twoSkillsBlock}\n\nplease \`other\` this`,
+  );
+});
+
+test("an unresolved first token does not stop a later reference", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n$nope $tdd this`).text,
+    `${skillBlock}\n\n$nope \`tdd\` this`,
+  );
+});
+
+test("a leading mention stops at punctuation instead of swallowing it", () => {
+  assert.equal(expanded(`${skillBlock}\n\n$tdd, do it`).text, `${skillBlock}, do it`);
+});
+
+test("a leading skill mention leaves the tool expansion and block unaffected", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n$tdd %read this`).text,
+    `${skillBlock}\n\n\`read\` this\n\n${block(directLine)}`,
+  );
+});
+
+test("a leading skill mention leaves the leading role free to dispatch", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n$tdd &general do it`, defaultSettings(), bothCatalogs).text,
+    `${skillBlock}\n\n${dispatch("general", "do it")}`,
+  );
+});
+
+test("skill mentions in code spans stay inert", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n\`$tdd\` does it`).text,
+    `${skillBlock}\n\n\`$tdd\` does it`,
+  );
+  assert.equal(
+    expanded(`${skillBlock}\n\n\`\`\`\n$tdd\n\`\`\``).text,
+    `${skillBlock}\n\n\`\`\`\n$tdd\n\`\`\``,
+  );
+});
+
+test("an escaped skill mention stays literal after unescaping", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\nplease \\$tdd this`).text,
+    `${skillBlock}\n\nplease $tdd this`,
+  );
+});
+
+test("a skill mention the block does not name stays literal", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n$nope please $tdd this`).text,
+    `${skillBlock}\n\n$nope please \`tdd\` this`,
+  );
+});
+
+test("every later reference is replaced and only the leading run is deleted", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\n$tdd please $tdd and $tdd`).text,
+    `${skillBlock}\n\nplease \`tdd\` and \`tdd\``,
+  );
+  assert.equal(
+    expanded(`${skillBlock}\n\nplease $tdd and $tdd`).text,
+    `${skillBlock}\n\nplease \`tdd\` and \`tdd\``,
+  );
+});
+
+test("attachment is case-sensitive", () => {
+  assert.equal(
+    expanded(`${skillBlock}\n\nplease $TDD this`).text,
+    `${skillBlock}\n\nplease $TDD this`,
+  );
+});
+
 test("a part of only attached skills leaves the next part free to dispatch", () => {
   const block =
     '<skill name="tdd" location="/abs/tdd/SKILL.md">\n' +

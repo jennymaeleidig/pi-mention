@@ -19,8 +19,9 @@ Use two seams:
 - `$skill` expands in an `input` handler: one native block first, the full typed
   message after `\n\n` with its mentions kept.
 - `%tool` and `&role` expand in a `context` handler, model-facing only; the
-  transcript keeps the typed tokens. That handler also strips attached skill
-  mentions from the model-facing prose.
+  transcript keeps the typed tokens. That handler also deletes a leading run of
+  attached skill mentions and turns later ones into skill references in the
+  model-facing prose.
 
 Both seams share the same parser, resolver and expansion contract. A skill block
 is opaque to the context seam.
@@ -33,9 +34,9 @@ is opaque to the context seam.
   distinct resolved skill can share one block whose row names them all, but the
   row is still one collapsed Pi component.
 - The context seam must skip the skill block when expanding tools and roles, and
-  must strip attached skill mentions so the model does not see the token twice
-  and a leading role still dispatches.
-- Two wiring points instead of one, but one pure expansion contract behind both.
+  must delete a leading run of attached skill mentions and turn later ones into
+  skill references, so the model does not see the token twice and a leading role
+  still dispatches.
 
 The alternative — expand everything at `input` — was rejected because it would
 rewrite the transcript for no rendering benefit and would still not make

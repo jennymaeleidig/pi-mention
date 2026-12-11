@@ -2,7 +2,7 @@ import { findCodeRanges, inRanges, isWhitespace, parse, triggerSpecs } from "./g
 import { resolve } from "./resolve.ts";
 import { proseStart, skillBlockBounds, skillBlockNames } from "./skill-expand.ts";
 import { liveTarget, targetKey, toolCountLabel } from "./target.ts";
-import type { Catalogs, Range, ResolvedMention, Settings, Target } from "./types.ts";
+import type { Catalogs, Mention, Range, ResolvedMention, Settings, Target } from "./types.ts";
 
 /** One content part the context seam can carry. Extra fields pass through. */
 export interface ContextPart {
@@ -282,31 +282,54 @@ function removalRange(text: string, span: Range): Range {
 }
 
 /**
- * Remove attached skill mentions from the prose after a native skill block. The
- * transcript keeps them; the model already has the block, so this seam cleans
- * them out before tool and role expansion.
+ * The skill mentions a leading native block attaches, in span order. A mention
+ * is attached when the message begins with a block and the block's case-sensitive
+ * name list contains its label.
  */
-function stripSkillMentions(text: string, settings: Settings): string {
+function attachedSkillMentions(text: string, blockEnd: number, settings: Settings): Mention[] {
   const names = skillBlockNames(text);
-  const blockEnd = skillBlockBounds(text)?.end;
-  if (blockEnd === undefined || names.length === 0) return text;
+  if (names.length === 0) return [];
 
   const { mentions } = parse(text, triggerSpecs(settings));
-  const spans = mentions
-    .filter(
-      (mention) =>
-        mention.class === "skill" &&
-        mention.span.start >= blockEnd &&
-        names.includes(mention.label),
-    )
-    .map((mention) => mention.span)
-    .sort((a, b) => b.start - a.start);
-  if (spans.length === 0) return text;
+  return mentions.filter(
+    (mention) =>
+      mention.class === "skill" && mention.span.start >= blockEnd && names.includes(mention.label),
+  );
+}
+
+/**
+ * Turn attached skill mentions into their model-facing form. The transcript
+ * keeps them. A leading run is deleted, because the block immediately above
+ * names those skills; every later mention becomes a backticked skill reference
+ * in place, so the prose keeps the pointer without repeating the body.
+ */
+function rewriteSkillMentions(text: string, settings: Settings): string {
+  const blockEnd = skillBlockBounds(text)?.end;
+  if (blockEnd === undefined) return text;
+  const mentions = attachedSkillMentions(text, blockEnd, settings);
+  if (mentions.length === 0) return text;
 
   let out = text;
-  for (const span of spans) {
-    const range = removalRange(out, span);
+  let removed = 0;
+  let cursor = blockEnd;
+  let index = 0;
+  while (index < mentions.length) {
+    while (isWhitespace(out[cursor])) cursor++;
+    const span = mentions[index]!.span;
+    const start = span.start - removed;
+    if (start !== cursor) break;
+    const range = removalRange(out, { start, end: span.end - removed });
     out = out.slice(0, range.start) + out.slice(range.end);
+    removed += range.end - range.start;
+    cursor = range.start;
+    index++;
+  }
+
+  for (let i = mentions.length - 1; i >= index; i--) {
+    const mention = mentions[i]!;
+    const start = mention.span.start - removed;
+    const end = mention.span.end - removed;
+    out = `${out.slice(0, start)}\`${mention.label}\`${out.slice(end)}`;
   }
   return out;
 }
@@ -373,7 +396,7 @@ export function expandContextMessages<T extends ContextMessage>(
     if (message.role !== "user" || message.content === undefined) return message;
 
     if (typeof message.content === "string") {
-      const base = stripSkillMentions(message.content, settings);
+      const base = rewriteSkillMentions(message.content, settings);
       const { text, entries } = expandText(base, catalogs, settings);
       const rewritten = entries.length === 0 ? text : `${text}\n\n${toolBlockText(entries)}`;
       if (rewritten === message.content) return message;
@@ -386,7 +409,7 @@ export function expandContextMessages<T extends ContextMessage>(
     let proseSeen = false;
     const content = message.content.map((part) => {
       if (!isTextPart(part)) return part;
-      const base = stripSkillMentions(part.text, settings);
+      const base = rewriteSkillMentions(part.text, settings);
       const allowRole = !proseSeen;
       if (hasProseAfterSkillBlock(base)) proseSeen = true;
       const { text, entries } = expandText(base, catalogs, settings, allowRole);

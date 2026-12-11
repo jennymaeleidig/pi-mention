@@ -6,6 +6,8 @@ host TUI, which the suite cannot drive.
 
 - [ ] `$skill` renders its native `[skill]` row, then the typed message with
       the `$skill` mention still visible.
+- [ ] `please $skill this` reaches the model as ``please `skill` this``, while
+      a leading `$skill` is removed because the block names it.
 - [ ] A multi-skill message shows one row naming every distinct skill and one
       combined block; a repeated skill is attached once.
 - [ ] A pathless or unresolved `$skill` stays literal without a notice.

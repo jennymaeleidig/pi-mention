@@ -163,17 +163,17 @@ There are five token classes: skill, path, tool, agent role and URL. A quoted
 path is a path form, and a server tool is a tool form; both stay in their token
 class.
 
-| Token class | Form         | Trigger | Example                   | Coloured as  | Expands at         | Transcript vs expanded message                                                                                                                                                     |
-| ----------- | ------------ | ------- | ------------------------- | ------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Skill       | Skill        | `$`     | `$tdd`                    | skill colour | `input`            | Transcript: pi's `[skill] tdd` row, then the typed message with `$tdd` kept. Expanded: the canonical `<skill>` block, then the typed message with attached skill mentions removed. |
-| Path        | Path         | `@`     | `@src/index.ts`           | path colour  | never              | Both keep `@src/index.ts`; pi core's file handling adds the file to the prompt.                                                                                                    |
-| Path        | Quoted path  | `@`     | `@"my notes/today.md"`    | path colour  | never              | Same as path; this is the form for a path containing spaces.                                                                                                                       |
-| Path        | Escaped path | `@`     | `@my\ notes/today.md`     | path colour  | never              | Same as path; terminal drag-and-drop escapes the spaces and the whole token is one span.                                                                                           |
-| Tool        | Tool         | `%`     | `%read`                   | tool colour  | `context`          | Transcript keeps `%read`. Expanded: `` `read` `` inline, plus one `<tool_mentions>` block after the prose.                                                                         |
-| Tool        | Server root  | `%`     | `%kagi`                   | tool colour  | `context`          | Transcript keeps `%kagi`. Expanded: `` `kagi` `` inline, plus one brief server line with its tool count, route and capabilities summary.                                           |
-| Tool        | Server tool  | `%`     | `%kagi:kagi_search_fetch` | tool colour  | `context`          | Same as tool. An indirect server tool is mentionable only while `codemode` is active; the model is told to reach it inside a codemode script.                                      |
-| Agent role  | Agent role   | `&`     | `&general`                | role colour  | `context`, leading | Transcript keeps `&general`. Expanded: a `[subagent dispatch: role "general"]` prefix, then the task.                                                                              |
-| URL         | URL          | none    | `https://example.com`     | URL colour   | never              | Both keep the URL literal.                                                                                                                                                         |
+| Token class | Form         | Trigger | Example                   | Coloured as  | Expands at         | Transcript vs expanded message                                                                                                                                                                                                                  |
+| ----------- | ------------ | ------- | ------------------------- | ------------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Skill       | Skill        | `$`     | `$tdd`                    | skill colour | `input`            | Transcript: pi's `[skill] tdd` row, then the typed message with `$tdd` kept. Expanded: the canonical `<skill>` block, then the typed message with a leading run of attached skill mentions removed and later ones written as a skill reference. |
+| Path        | Path         | `@`     | `@src/index.ts`           | path colour  | never              | Both keep `@src/index.ts`; pi core's file handling adds the file to the prompt.                                                                                                                                                                 |
+| Path        | Quoted path  | `@`     | `@"my notes/today.md"`    | path colour  | never              | Same as path; this is the form for a path containing spaces.                                                                                                                                                                                    |
+| Path        | Escaped path | `@`     | `@my\ notes/today.md`     | path colour  | never              | Same as path; terminal drag-and-drop escapes the spaces and the whole token is one span.                                                                                                                                                        |
+| Tool        | Tool         | `%`     | `%read`                   | tool colour  | `context`          | Transcript keeps `%read`. Expanded: `` `read` `` inline, plus one `<tool_mentions>` block after the prose.                                                                                                                                      |
+| Tool        | Server root  | `%`     | `%kagi`                   | tool colour  | `context`          | Transcript keeps `%kagi`. Expanded: `` `kagi` `` inline, plus one brief server line with its tool count, route and capabilities summary.                                                                                                        |
+| Tool        | Server tool  | `%`     | `%kagi:kagi_search_fetch` | tool colour  | `context`          | Same as tool. An indirect server tool is mentionable only while `codemode` is active; the model is told to reach it inside a codemode script.                                                                                                   |
+| Agent role  | Agent role   | `&`     | `&general`                | role colour  | `context`, leading | Transcript keeps `&general`. Expanded: a `[subagent dispatch: role "general"]` prefix, then the task.                                                                                                                                           |
+| URL         | URL          | none    | `https://example.com`     | URL colour   | never              | Both keep the URL literal.                                                                                                                                                                                                                      |
 
 The default colour keys render on `monokai-pro` as purple skills, cyan paths,
 orange tools, green roles, pink URLs, yellow unresolved mentions and dim
@@ -203,8 +203,9 @@ Model       <skill name="tdd" location="…">…</skill>
 
 The skill block is opaque: `%` and `&` inside it are not expanded. Every
 distinct resolved `$skill` joins the block, so a multi-skill message shows one
-row naming them all. The context seam removes attached skill mentions from the
-model-facing prose, which keeps the first `&role` leading. In the example the
+row naming them all. The context seam deletes a leading run of attached skill
+mentions and writes later ones as a skill reference, which keeps the first
+`&role` leading. In the example the
 role is leading; `%read` is expanded at the context seam, and the path and URL
 stay literal.
 
@@ -292,13 +293,14 @@ is attached once.
 
 - **All resolved `$skill` mentions are eligible.** They share one block whose
   name lists them in first-occurrence order. The typed mentions stay in the
-  transcript's user message; the model-facing prose drops the attached ones.
-  Unresolved and excluded skills stay literal. A message has at most one native
+  transcript's user message; the model-facing prose deletes a leading run and
+  writes later ones as a skill reference. Unresolved and excluded skills stay
+  literal. A message has at most one native
   skill block, and it always comes first.
 - Only a **leading** `&role` expands: the first non-whitespace prose token,
-  after any skill block and after attached skill mentions are stripped from the
-  model-facing prose. A later or mid-sentence role stays literal. The role
-  body is never inlined.
+  after any skill block and after its leading attached skill mentions are
+  deleted. A later or mid-sentence role stays literal. The role body is never
+  inlined.
 
 ## Configuration
 
@@ -532,8 +534,9 @@ defaults guarantee the three triggers stay distinct.
   runs in the background, then repaints when the answer arrives.
 - **Every resolved skill is attached.** A message's distinct resolved `$skill`
   mentions share one native block, whose row names them (`[skill] tdd, code-review`).
-  The typed `$skill` text stays in your message; the model-facing prose drops
-  it. Unresolved and excluded skills stay literal. The block is hoisted first
+  The typed `$skill` text stays in your message; the model-facing prose deletes
+  a leading run and writes later ones as a skill reference. Unresolved and
+  excluded skills stay literal. The block is hoisted first
   and cannot stay inline. If any skill name or path contains a quote or
   newline, or a body contains a line `</skill>`, the block is not built and
   every mention stays literal with one notice when there is a UI.
