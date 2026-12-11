@@ -35,7 +35,7 @@ is opaque to the context seam.
 - The context seam must skip the skill block when expanding tools and roles, and
   must strip attached skill mentions so the model does not see the token twice
   and a leading role still dispatches.
-- Two wiring points instead of one, but one pure `expand` contract behind both.
+- Two wiring points instead of one, but one pure expansion contract behind both.
 
 The alternative — expand everything at `input` — was rejected because it would
 rewrite the transcript for no rendering benefit and would still not make

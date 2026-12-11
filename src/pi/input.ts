@@ -4,11 +4,13 @@ import {
   type ExtensionAPI,
   type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
-import { expand, resolvedSkills, skillBlockBounds, targetKey } from "../core/expand.ts";
+import { expandSkill, resolvedSkills, skillBlockBounds } from "../core/skill-expand.ts";
 import { parse, triggerSpecs } from "../core/grammar.ts";
 import { resolve } from "../core/resolve.ts";
-import type { Catalogs, Settings, SkillSource, Target } from "../core/types.ts";
-import { liveSkillEntries, type SkillEntry } from "./catalogs/skills.ts";
+import { targetKey } from "../core/target.ts";
+import type { Settings, SkillSource } from "../core/types.ts";
+import type { SkillEntry } from "./catalogs/skills.ts";
+import type { SessionCatalogs } from "./session-catalogs.ts";
 
 async function readSkill(entry: SkillEntry): Promise<SkillSource | undefined> {
   try {
@@ -24,10 +26,6 @@ async function readSkill(entry: SkillEntry): Promise<SkillSource | undefined> {
   }
 }
 
-function sameTarget(a: Target, b: Target): boolean {
-  return a.label === b.label && a.name === b.name;
-}
-
 function notifyFailure(ctx: ExtensionContext, name: string): void {
   if (!ctx.hasUI) return;
   try {
@@ -40,13 +38,18 @@ function notifyFailure(ctx: ExtensionContext, name: string): void {
 /**
  * Register the `$skill` input seam.
  *
- * Skills come from the live command list at send time. The adapter reads the
+ * Skills come from the live command list at send time. The adapter asks the
+ * session catalogs for the live entry behind every resolved target, reads each
  * SKILL.md and strips its frontmatter; the pure expander builds the canonical
- * block. Unresolved, excluded, later, missing or unrepresentable skills stay
- * literal, an existing native block is left untouched, and the handler never
- * throws into pi's input pipeline.
+ * block. Unresolved, excluded, missing or unrepresentable skills stay literal,
+ * an existing native block is left untouched, and the handler never throws into
+ * pi's input pipeline.
  */
-export function installSkillInput(pi: ExtensionAPI, settings: Settings): void {
+export function installSkillInput(
+  pi: ExtensionAPI,
+  settings: Settings,
+  session: SessionCatalogs,
+): void {
   pi.on("input", async (event, ctx) => {
     const trigger = settings.triggers.skill;
     if (!event.text.includes(trigger)) return { action: "continue" };
@@ -57,32 +60,31 @@ export function installSkillInput(pi: ExtensionAPI, settings: Settings): void {
     // one or rewrite the block or its prose.
     if (skillBlockBounds(event.text)) return { action: "continue" };
 
-    const entries = liveSkillEntries(pi, settings.ranking.projectSkillsFirst);
-    if (entries.length === 0) return { action: "continue" };
-
     const { mentions } = parse(event.text, triggerSpecs(settings));
     const skills = mentions.filter((mention) => mention.class === "skill");
     if (skills.length === 0) return { action: "continue" };
 
-    const catalogs: Catalogs = {
-      skills: entries.map((entry) => entry.target),
-      tools: [],
-      roles: [],
-      paths: { has: () => false },
-    };
-    const resolved = resolve(skills, catalogs, settings);
+    const resolved = resolve(skills, session.catalogs, settings);
     const selected = resolvedSkills(resolved);
-    if (selected.length === 0) return { action: "continue" };
 
-    const sources = new Map<string, SkillSource>();
+    // A pathless skill stays in the colour and picker catalogs but has no
+    // SKILL.md to expand. Drop it here so it stays literal silently.
+    const entries = new Map<string, SkillEntry>();
     for (const mention of selected) {
       const target = mention.target!;
-      const entry = entries.find((candidate) => sameTarget(candidate.target, target));
-      const source = entry ? await readSkill(entry) : undefined;
-      if (source) sources.set(targetKey(target), source);
+      const entry = session.skillEntry(target);
+      if (entry) entries.set(targetKey(target), entry);
+    }
+    if (entries.size === 0) return { action: "continue" };
+
+    const expandable = selected.filter((mention) => entries.has(targetKey(mention.target!)));
+    const sources = new Map<string, SkillSource>();
+    for (const [key, entry] of entries) {
+      const source = await readSkill(entry);
+      if (source) sources.set(key, source);
     }
 
-    const expanded = expand(event.text, resolved, {
+    const expanded = expandSkill(event.text, expandable, {
       skillSource: (target) => sources.get(targetKey(target)),
     });
     if (!expanded.skillBlock) {

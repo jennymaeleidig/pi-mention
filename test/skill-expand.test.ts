@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseSkillBlock } from "@earendil-works/pi-coding-agent";
-import {
-  buildSkillBlock,
-  expand,
-  resolvedSkills,
-  skillBlockNames,
-  stripSkillMentions,
-} from "../src/core/expand.ts";
+import { buildSkillBlock, expandSkill, resolvedSkills } from "../src/core/skill-expand.ts";
 import { parse, triggerSpecs } from "../src/core/grammar.ts";
 import { resolve } from "../src/core/resolve.ts";
 import { defaultSettings } from "../src/core/settings.ts";
@@ -22,7 +16,7 @@ const catalogs: Catalogs = {
   ],
   tools: [],
   roles: [],
-  paths: { has: (label) => paths.has(label) },
+  paths: { has: (label) => paths.has(label), probe: () => {} },
 };
 
 const sources = new Map<string, SkillSource>([
@@ -67,7 +61,7 @@ function expanded(
     settings,
   );
   const lookup = overrides ?? sources;
-  return expand(text, resolved, {
+  return expandSkill(text, resolved, {
     skillSource: (target) => lookup.get(target.label),
   });
 }
@@ -165,7 +159,7 @@ test("a missing body lookup leaves the mention literal and reports the failure",
     catalogs,
     defaultSettings(),
   );
-  const missing = expand("please $tdd this", resolved, {
+  const missing = expandSkill("please $tdd this", resolved, {
     skillSource: () => undefined,
   });
   assert.equal(missing.skillBlock, undefined);
@@ -195,22 +189,5 @@ test("resolvedSkills takes every resolved skill once, in span order", () => {
   assert.deepEqual(
     resolvedSkills(laterResolved).map((mention) => mention.target?.label),
     ["tdd"],
-  );
-});
-
-test("the context seam strips attached skill mentions from model prose", () => {
-  const block =
-    '<skill name="tdd, code-review" location="/abs/tdd/SKILL.md">\n' +
-    "References are relative to /abs/tdd.\n\nBody.\n</skill>";
-  const text = `${block}\n\n$tdd $code-review &general do it`;
-
-  assert.deepEqual(skillBlockNames(text), ["tdd", "code-review"]);
-  assert.equal(
-    stripSkillMentions(text, new Set(skillBlockNames(text)), defaultSettings()),
-    `${block}\n\n&general do it`,
-  );
-  assert.equal(
-    stripSkillMentions(`${block}\n\n$nope do it`, new Set(["tdd"]), defaultSettings()),
-    `${block}\n\n$nope do it`,
   );
 });
