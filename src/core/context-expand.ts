@@ -1,13 +1,8 @@
 import { findCodeRanges, inRanges, isWhitespace, parse, triggerSpecs } from "./grammar.ts";
 import { resolve } from "./resolve.ts";
-import {
-  proseStart,
-  skillBlockBounds,
-  skillBlockNames,
-  stripSkillMentions,
-} from "./skill-expand.ts";
+import { proseStart, skillBlockBounds, skillBlockNames } from "./skill-expand.ts";
 import { liveTarget, targetKey } from "./target.ts";
-import type { Catalogs, ResolvedMention, Settings, Target } from "./types.ts";
+import type { Catalogs, Range, ResolvedMention, Settings, Target } from "./types.ts";
 
 /** One content part the context seam can carry. Extra fields pass through. */
 export interface ContextPart {
@@ -260,6 +255,48 @@ function expandTools(
   return { text, entries: uniqueToolTargets(mentions, catalogs) };
 }
 
+/** Remove a mention and one adjacent whitespace run, so prose keeps single spacing. */
+function removalRange(text: string, span: Range): Range {
+  let start = span.start;
+  let end = span.end;
+  if (isWhitespace(text[end])) {
+    while (isWhitespace(text[end])) end++;
+  } else {
+    while (start > 0 && isWhitespace(text[start - 1])) start--;
+  }
+  return { start, end };
+}
+
+/**
+ * Remove attached skill mentions from the prose after a native skill block. The
+ * transcript keeps them; the model already has the block, so this seam cleans
+ * them out before tool and role expansion.
+ */
+function stripSkillMentions(text: string, settings: Settings): string {
+  const names = skillBlockNames(text);
+  const blockEnd = skillBlockBounds(text)?.end;
+  if (blockEnd === undefined || names.length === 0) return text;
+
+  const { mentions } = parse(text, triggerSpecs(settings));
+  const spans = mentions
+    .filter(
+      (mention) =>
+        mention.class === "skill" &&
+        mention.span.start >= blockEnd &&
+        names.includes(mention.label),
+    )
+    .map((mention) => mention.span)
+    .sort((a, b) => b.start - a.start);
+  if (spans.length === 0) return text;
+
+  let out = text;
+  for (const span of spans) {
+    const range = removalRange(out, span);
+    out = out.slice(0, range.start) + out.slice(range.end);
+  }
+  return out;
+}
+
 /**
  * Expand one message's prose at the context seam.
  *
@@ -273,26 +310,25 @@ function expandText(
   settings: Settings,
   allowRole = true,
 ): ExpandedText {
-  const base = stripSkillMentions(text, new Set(skillBlockNames(text)), settings);
-  const hasToolTrigger = base.includes(settings.triggers.tool);
-  const hasRoleTrigger = base.includes(settings.triggers.role);
+  const hasToolTrigger = text.includes(settings.triggers.tool);
+  const hasRoleTrigger = text.includes(settings.triggers.role);
   if (!hasToolTrigger && !hasRoleTrigger) {
-    return { text: unescapeExpandedText(base, settings), entries: [] };
+    return { text: unescapeExpandedText(text, settings), entries: [] };
   }
 
-  const { mentions } = parse(base, triggerSpecs(settings));
+  const { mentions } = parse(text, triggerSpecs(settings));
   const expandable = mentions.filter(
     (mention) => mention.class === "tool" || mention.class === "role",
   );
   if (expandable.length === 0) {
-    return { text: unescapeExpandedText(base, settings), entries: [] };
+    return { text: unescapeExpandedText(text, settings), entries: [] };
   }
 
   const resolved = resolve(expandable, catalogs, settings);
-  let expandedText = base;
+  let expandedText = text;
   let entries: Target[] = [];
   if (resolved.some((mention) => mention.mention.class === "tool")) {
-    const tools = expandTools(base, resolved, catalogs);
+    const tools = expandTools(text, resolved, catalogs);
     expandedText = tools.text;
     entries = tools.entries;
   }
@@ -323,7 +359,8 @@ export function expandContextMessages<T extends ContextMessage>(
     if (message.role !== "user" || message.content === undefined) return message;
 
     if (typeof message.content === "string") {
-      const { text, entries } = expandText(message.content, catalogs, settings);
+      const base = stripSkillMentions(message.content, settings);
+      const { text, entries } = expandText(base, catalogs, settings);
       const rewritten = entries.length === 0 ? text : `${text}\n\n${toolBlockText(entries)}`;
       if (rewritten === message.content) return message;
       changed = true;
@@ -335,9 +372,10 @@ export function expandContextMessages<T extends ContextMessage>(
     let proseSeen = false;
     const content = message.content.map((part) => {
       if (!isTextPart(part)) return part;
+      const base = stripSkillMentions(part.text, settings);
       const allowRole = !proseSeen;
-      if (hasProseAfterSkillBlock(part.text)) proseSeen = true;
-      const { text, entries } = expandText(part.text, catalogs, settings, allowRole);
+      if (hasProseAfterSkillBlock(base)) proseSeen = true;
+      const { text, entries } = expandText(base, catalogs, settings, allowRole);
       allEntries.push(...entries);
       if (text === part.text) return part;
       messageChanged = true;

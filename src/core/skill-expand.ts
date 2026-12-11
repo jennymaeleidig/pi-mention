@@ -1,16 +1,10 @@
-import { isWhitespace, parse, triggerSpecs } from "./grammar.ts";
 import { targetKey } from "./target.ts";
-import type {
-  ExpandOptions,
-  ExpandedMessage,
-  Range,
-  ResolvedMention,
-  Settings,
-  SkillSource,
-} from "./types.ts";
+import type { ExpandOptions, ExpandedMessage, ResolvedMention, SkillSource } from "./types.ts";
 
 /** The opening marker of Pi's native skill block. */
 export const SKILL_BLOCK_OPEN = '<skill name="';
+/** The separator Pi uses when one block names several skills. */
+export const SKILL_NAME_SEPARATOR = ", ";
 const SKILL_CLOSE_TAG = "</skill>";
 const SKILL_BLOCK_CLOSE = `\n${SKILL_CLOSE_TAG}`;
 const CLOSING_TAG_LINE = new RegExp(`^${SKILL_CLOSE_TAG}$`, "m");
@@ -31,53 +25,11 @@ export function skillBlockBounds(text: string): { start: number; end?: number } 
 export function skillBlockNames(text: string): string[] {
   const block = skillBlockBounds(text);
   if (!block) return [];
-  const opening = text.slice(block.start);
-  const match = /^<skill name="([^"]+)"/.exec(opening);
-  if (!match?.[1]) return [];
-  return match[1].split(", ").filter(Boolean);
-}
-
-/** Remove a mention and one adjacent whitespace run, so prose keeps single spacing. */
-function removalRange(text: string, span: Range): Range {
-  let start = span.start;
-  let end = span.end;
-  if (isWhitespace(text[end])) {
-    while (isWhitespace(text[end])) end++;
-  } else {
-    while (start > 0 && isWhitespace(text[start - 1])) start--;
-  }
-  return { start, end };
-}
-
-/**
- * Remove resolved skill mentions from the prose after a native skill block.
- * The transcript keeps them; the model already has the block, so the context
- * seam cleans them out before tool and role expansion.
- */
-export function stripSkillMentions(
-  text: string,
-  names: ReadonlySet<string>,
-  settings: Settings,
-): string {
-  const blockEnd = skillBlockBounds(text)?.end;
-  if (blockEnd === undefined || names.size === 0) return text;
-
-  const { mentions } = parse(text, triggerSpecs(settings));
-  const spans = mentions
-    .filter(
-      (mention) =>
-        mention.class === "skill" && mention.span.start >= blockEnd && names.has(mention.label),
-    )
-    .map((mention) => mention.span)
-    .sort((a, b) => b.start - a.start);
-  if (spans.length === 0) return text;
-
-  let out = text;
-  for (const span of spans) {
-    const range = removalRange(out, span);
-    out = out.slice(0, range.start) + out.slice(range.end);
-  }
-  return out;
+  const opening = text.slice(block.start + SKILL_BLOCK_OPEN.length);
+  const nameEnd = opening.search(/["\n]/u);
+  const name = nameEnd < 0 ? opening : opening.slice(0, nameEnd);
+  if (name === "") return [];
+  return name.split(SKILL_NAME_SEPARATOR).filter(Boolean);
 }
 
 /**
@@ -119,7 +71,7 @@ export function buildSkillBlock(source: SkillSource | readonly SkillSource[]): s
   if (bodies.some((body) => body === undefined)) return undefined;
 
   const first = sources[0]!;
-  const name = sources.map((candidate) => candidate.name).join(", ");
+  const name = sources.map((candidate) => candidate.name).join(SKILL_NAME_SEPARATOR);
   const content =
     sources.length === 1
       ? `References are relative to ${first.baseDir}.\n\n${bodies[0]}`

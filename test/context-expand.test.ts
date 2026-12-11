@@ -372,3 +372,34 @@ test("an unchanged multi-part message returns undefined", () => {
     undefined,
   );
 });
+
+test("attached skill mentions are stripped before tool and role expansion", () => {
+  const block =
+    '<skill name="tdd, code-review" location="/abs/tdd/SKILL.md">\n' +
+    "References are relative to /abs/tdd.\n\nBody.\n</skill>";
+  const text = `${block}\n\n$tdd $code-review &general do it`;
+
+  assert.equal(
+    expanded(text, defaultSettings(), bothCatalogs).text,
+    `${block}\n\n${dispatch("general", "do it")}`,
+  );
+  assert.equal(
+    expanded(`${block}\n\n$nope do it`, defaultSettings(), bothCatalogs).text,
+    `${block}\n\n$nope do it`,
+  );
+});
+
+test("a part of only attached skills leaves the next part free to dispatch", () => {
+  const block =
+    '<skill name="tdd" location="/abs/tdd/SKILL.md">\n' +
+    "References are relative to /abs/tdd.\n\nBody.\n</skill>";
+  const message = parts([
+    { type: "text", text: `${block}\n\n$tdd` },
+    { type: "text", text: "&general do it" },
+  ]);
+
+  const content = message?.content;
+  assert.ok(Array.isArray(content));
+  assert.equal(content[0]?.text, block);
+  assert.equal(content[1]?.text, dispatch("general", "do it"));
+});

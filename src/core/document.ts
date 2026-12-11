@@ -1,6 +1,6 @@
 import { colourSpans } from "./colors.ts";
-import { parse, triggerSpecs, unescapePath } from "./grammar.ts";
-import { pathCandidates, resolve } from "./resolve.ts";
+import { parse, triggerSpecs } from "./grammar.ts";
+import { pathCandidates, pathLabel, resolve } from "./resolve.ts";
 import type { Catalogs, ColourSpan, Mention, Range, Settings, UrlSettings } from "./types.ts";
 
 /** Detect the URL mentions a colour pass should paint. The adapter owns linkify. */
@@ -21,7 +21,7 @@ export interface MentionDocument {
 function probePaths(mentions: readonly Mention[], catalogs: Catalogs): void {
   for (const mention of mentions) {
     if (mention.class !== "path") continue;
-    const label = mention.quoted ? mention.label : unescapePath(mention.label);
+    const label = pathLabel(mention);
     for (const candidate of pathCandidates(label)) {
       catalogs.paths.probe(candidate);
     }

@@ -65,22 +65,26 @@ export function installSkillInput(
     if (skills.length === 0) return { action: "continue" };
 
     const resolved = resolve(skills, session.catalogs, settings);
+    const selected = resolvedSkills(resolved);
+
     // A pathless skill stays in the colour and picker catalogs but has no
     // SKILL.md to expand. Drop it here so it stays literal silently.
-    const selected = resolvedSkills(resolved).filter(
-      (mention) => session.skillEntry(mention.target!) !== undefined,
-    );
-    if (selected.length === 0) return { action: "continue" };
-
-    const sources = new Map<string, SkillSource>();
+    const entries = new Map<string, SkillEntry>();
     for (const mention of selected) {
       const target = mention.target!;
       const entry = session.skillEntry(target);
-      const source = entry ? await readSkill(entry) : undefined;
-      if (source) sources.set(targetKey(target), source);
+      if (entry) entries.set(targetKey(target), entry);
+    }
+    if (entries.size === 0) return { action: "continue" };
+
+    const expandable = selected.filter((mention) => entries.has(targetKey(mention.target!)));
+    const sources = new Map<string, SkillSource>();
+    for (const [key, entry] of entries) {
+      const source = await readSkill(entry);
+      if (source) sources.set(key, source);
     }
 
-    const expanded = expandSkill(event.text, selected, {
+    const expanded = expandSkill(event.text, expandable, {
       skillSource: (target) => sources.get(targetKey(target)),
     });
     if (!expanded.skillBlock) {

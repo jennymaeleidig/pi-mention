@@ -1,6 +1,11 @@
 import { isPunctuationOnly, unescapePath } from "./grammar.ts";
 import type { Catalogs, Mention, ResolvedMention, Settings, Target } from "./types.ts";
 
+/** The filesystem form of a path mention's label, honouring quoted paths. */
+export function pathLabel(mention: Mention): string {
+  return mention.quoted ? mention.label : unescapePath(mention.label);
+}
+
 function entriesFor(mention: Mention, catalogs: Catalogs): readonly Target[] {
   switch (mention.class) {
     case "skill":
@@ -109,7 +114,7 @@ function resolveOne(mention: Mention, catalogs: Catalogs, settings: Settings): R
   }
 
   if (mention.class === "path") {
-    const label = mention.quoted ? mention.label : unescapePath(mention.label);
+    const label = pathLabel(mention);
     const hit = longestPath(label, catalogs.paths);
     if (!hit) return { mention, status: "unresolved" };
     if (mention.quoted) {
@@ -117,18 +122,7 @@ function resolveOne(mention: Mention, catalogs: Catalogs, settings: Settings): R
     }
     const rawLength = rawPrefixLength(mention.label, hit.label.length);
     if (rawLength === undefined) return { mention, status: "unresolved" };
-    return {
-      mention: {
-        ...mention,
-        label: mention.label.slice(0, rawLength),
-        span: {
-          start: mention.span.start,
-          end: mention.span.start + mention.trigger.length + rawLength,
-        },
-      },
-      status: "resolved",
-      target: hit.target,
-    };
+    return resolvedMention(mention, hit.target, "resolved", mention.label.slice(0, rawLength));
   }
 
   if (mention.class === "tool" && mention.label.endsWith(":")) {
