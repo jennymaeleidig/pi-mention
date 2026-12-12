@@ -45,7 +45,7 @@ To rewrite the message for the model, using the targets its mentions resolve to.
 _Avoid_: Substitute, transform, rewrite
 
 **Replace**:
-To put a target's registered name in a block entry in place of its mention. A special case of expansion; a skill mention becomes a Skill reference and a tool mention becomes a Tool reference, while agent roles do not replace.
+To write a target's registered name into its tool-block entry. A special case of expansion; the prose keeps a Tool reference instead, a skill mention becomes a Skill reference, and agent roles do not replace.
 _Avoid_: Substitute, swap
 
 **Catalog**:
@@ -105,7 +105,7 @@ The backticked skill label that stands in the model-facing prose where an attach
 _Avoid_: Mention, tag, link
 
 **Tool reference**:
-The backticked tool label that stands in the model-facing prose where a resolved tool mention appeared. The tool block carries the registered name, route and signature; the reference keeps the pointer the user wrote.
+The backticked label that stands in the model-facing prose where a resolved tool mention or server mention appeared. The tool block carries the registered name, route and signature; the reference keeps the pointer the user wrote.
 _Avoid_: Tool name, mention, tag, link
 
 **Path**:

@@ -128,6 +128,7 @@ const routingRows = [
   { input: "%model-only", inline: "`model-only`", line: lineFor("model-only") },
   { input: "%codemode", inline: "`codemode`", line: lineFor("codemode") },
   { input: "%deferred-tool", inline: "`deferred-tool`", line: lineFor("deferred-tool") },
+  { input: "%kagi:kagi_search_fetch", inline: "`kagi:kagi_search_fetch`", line: indirectLine },
   {
     input: "%inactive-code",
     inline: "`inactive-code`",
@@ -163,7 +164,7 @@ test("an indirect MCP tool becomes its label reference and gets the indirect lin
   );
 });
 
-test("every mention is replaced, but a repeated target is listed once", () => {
+test("every mention becomes a reference, but a repeated target is listed once", () => {
   assert.equal(expanded("%read %read").text, "`read` `read`\n\n" + block(directLine));
 });
 
@@ -651,6 +652,29 @@ test("a directly reachable MCP tool keeps its label and names the registered nam
       block(
         "- `kagi:kagi_search_fetch` → `mcp__kagi__kagi_search_fetch` (kagi) — " +
           `call it directly. Signature: ${KAGI_SIGNATURE}`,
+      ),
+  );
+});
+
+test("a label keeps its typed case in the prose and in its entry", () => {
+  const mixedCase: Target = {
+    class: "tool",
+    label: "Kagi:kagi_search_fetch",
+    name: "mcp__Kagi__kagi_search_fetch",
+    server: "Kagi",
+    reach: "indirect",
+    identifier: "mcp__Kagi__kagi_search_fetch",
+    signature: "mcp__Kagi__kagi_search_fetch(args: unknown): Promise<unknown>;",
+  };
+  const live: Catalogs = { ...toolCatalogs, tools: [mixedCase] };
+  assert.equal(
+    expanded("%Kagi:kagi_search_fetch", defaultSettings(), live).text,
+    "`Kagi:kagi_search_fetch`\n\n" +
+      block(
+        "- `Kagi:kagi_search_fetch` → `mcp__Kagi__kagi_search_fetch` (Kagi) — " +
+          "not declared to you. Reach it inside a codemode script: " +
+          "`await tools.mcp__Kagi__kagi_search_fetch(...)`. " +
+          "Signature: mcp__Kagi__kagi_search_fetch(args: unknown): Promise<unknown>;",
       ),
   );
 });

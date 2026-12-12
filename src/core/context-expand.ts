@@ -216,19 +216,19 @@ function serverBlockLine(target: Target): string {
 function toolBlockLine({ label, target }: ToolEntry): string {
   if (target.serverRoot) return serverBlockLine(target);
   const name = targetKey(target);
-  const subject =
+  const referenceLead =
     label === name
       ? `\`${name}\``
       : `\`${label}\` → \`${name}\`${target.server ? ` (${target.server})` : ""}`;
   if (target.reach === "indirect") {
     const identifier = target.identifier ?? name;
     return (
-      `- ${subject} — not declared to you. ` +
+      `- ${referenceLead} — not declared to you. ` +
       `Reach it inside a codemode script: \`await tools.${identifier}(...)\`. ` +
       `Signature: ${toolFallbackSignature(target)}`
     );
   }
-  return `- ${subject} — call it directly. Signature: ${toolFallbackSignature(target)}`;
+  return `- ${referenceLead} — call it directly. Signature: ${toolFallbackSignature(target)}`;
 }
 
 function eligibleToolMentions(
@@ -264,9 +264,9 @@ function toolBlockText(entries: readonly ToolEntry[]): string {
 /**
  * Expand eligible `%tool` mentions for the model-facing message.
  *
- * Every resolved mention is replaced inline by its registered name. One
- * `<tool_mentions>` block follows the prose, with one entry per distinct target
- * in first-occurrence order. The leading native skill block and code ranges are
+ * Every resolved mention becomes a tool reference: its label in backticks, in
+ * place. One `<tool_mentions>` block follows the prose, with one entry per
+ * distinct target in first-occurrence order. The leading native skill block and code ranges are
  * opaque. Unresolved, excluded and out-of-catalog mentions stay literal, and
  * this function activates and declares nothing.
  */

@@ -179,7 +179,7 @@ Do not do the task yourself.
 ```
 
 The exact body was checked byte-for-byte for the fixed parts: one native skill
-block, one role dispatch prefix, `%read` replaced by the registered name, one
+block, one role dispatch prefix, `%read` kept as its label reference, one
 tool block, and the path and URL left literal. This was verified live under
 stock, zentui `minimalist`, zentui `opencode`, and vim, by pointing pi at a
 local mock `openai-completions` server and inspecting the request body. The
