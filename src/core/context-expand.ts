@@ -27,7 +27,13 @@ function isTextPart(part: ContextPart): part is TextPart {
 
 interface ExpandedText {
   text: string;
-  entries: Target[];
+  entries: ToolEntry[];
+}
+
+/** One tool block entry: the label the prose used, and the target it names. */
+interface ToolEntry {
+  label: string;
+  target: Target;
 }
 
 /** True when the text has prose after any leading native skill block. */
@@ -161,17 +167,17 @@ function expandRoles(
   };
 }
 
-/** Collapse targets to their first occurrence, keyed by `targetKey`. */
-function dedupeToolTargets(targets: readonly Target[]): Target[] {
+/** Collapse entries to their first occurrence, keyed by `targetKey`. */
+function dedupeToolEntries(entries: readonly ToolEntry[]): ToolEntry[] {
   const seen = new Set<string>();
-  const entries: Target[] = [];
-  for (const target of targets) {
-    const key = targetKey(target);
+  const kept: ToolEntry[] = [];
+  for (const entry of entries) {
+    const key = targetKey(entry.target);
     if (seen.has(key)) continue;
     seen.add(key);
-    entries.push(target);
+    kept.push(entry);
   }
-  return entries;
+  return kept;
 }
 
 /** Prefer the live catalog entry, so the block always reads current metadata. */
@@ -200,20 +206,29 @@ function serverBlockLine(target: Target): string {
   return `- \`${alias}\` (${count}) — ${route}${summary}`;
 }
 
-/** One tool-block entry: direct wording, or the codemode route when indirect. */
-function toolBlockLine(target: Target): string {
+/**
+ * One tool-block entry: direct wording, or the codemode route when indirect.
+ *
+ * A label that differs from the registered name leads the bullet, so the model
+ * never has to derive the callable name from the label the prose carried. When
+ * the two are the same word the bullet is unchanged.
+ */
+function toolBlockLine({ label, target }: ToolEntry): string {
   if (target.serverRoot) return serverBlockLine(target);
   const name = targetKey(target);
+  const subject =
+    label === name
+      ? `\`${name}\``
+      : `\`${label}\` → \`${name}\`${target.server ? ` (${target.server})` : ""}`;
   if (target.reach === "indirect") {
     const identifier = target.identifier ?? name;
-    const server = target.server ? ` (${target.server})` : "";
     return (
-      `- \`${name}\`${server} — not declared to you. ` +
+      `- ${subject} — not declared to you. ` +
       `Reach it inside a codemode script: \`await tools.${identifier}(...)\`. ` +
       `Signature: ${toolFallbackSignature(target)}`
     );
   }
-  return `- \`${name}\` — call it directly. Signature: ${toolFallbackSignature(target)}`;
+  return `- ${subject} — call it directly. Signature: ${toolFallbackSignature(target)}`;
 }
 
 function eligibleToolMentions(
@@ -232,14 +247,17 @@ function eligibleToolMentions(
     .sort((a, b) => a.mention.span.start - b.mention.span.start);
 }
 
-function uniqueToolTargets(mentions: readonly ResolvedMention[], catalogs: Catalogs): Target[] {
-  return dedupeToolTargets(
-    mentions.map((candidate) => liveToolTarget(candidate.target!, catalogs)),
+function uniqueToolEntries(mentions: readonly ResolvedMention[], catalogs: Catalogs): ToolEntry[] {
+  return dedupeToolEntries(
+    mentions.map((candidate) => ({
+      label: candidate.mention.label,
+      target: liveToolTarget(candidate.target!, catalogs),
+    })),
   );
 }
 
 /** Render the one `<tool_mentions>` block that follows the prose. */
-function toolBlockText(entries: readonly Target[]): string {
+function toolBlockText(entries: readonly ToolEntry[]): string {
   return `<tool_mentions>\n${entries.map(toolBlockLine).join("\n")}\n</tool_mentions>`;
 }
 
@@ -262,11 +280,10 @@ function expandTools(
 
   let text = message;
   for (const candidate of [...mentions].reverse()) {
-    const target = liveToolTarget(candidate.target!, catalogs);
     const { start, end } = candidate.mention.span;
-    text = `${text.slice(0, start)}\`${targetKey(target)}\`${text.slice(end)}`;
+    text = `${text.slice(0, start)}\`${candidate.mention.label}\`${text.slice(end)}`;
   }
-  return { text, entries: uniqueToolTargets(mentions, catalogs) };
+  return { text, entries: uniqueToolEntries(mentions, catalogs) };
 }
 
 /** Remove a mention and one adjacent whitespace run, so prose keeps single spacing. */
@@ -363,7 +380,7 @@ function expandText(
 
   const resolved = resolve(expandable, catalogs, settings);
   let expandedText = text;
-  let entries: Target[] = [];
+  let entries: ToolEntry[] = [];
   if (resolved.some((mention) => mention.mention.class === "tool")) {
     const tools = expandTools(text, resolved, catalogs);
     expandedText = tools.text;
@@ -405,7 +422,7 @@ export function expandContextMessages<T extends ContextMessage>(
     }
 
     let messageChanged = false;
-    const allEntries: Target[] = [];
+    const allEntries: ToolEntry[] = [];
     let proseSeen = false;
     const content = message.content.map((part) => {
       if (!isTextPart(part)) return part;
@@ -419,7 +436,7 @@ export function expandContextMessages<T extends ContextMessage>(
       return { ...part, text };
     });
 
-    const entries = dedupeToolTargets(allEntries);
+    const entries = dedupeToolEntries(allEntries);
     if (entries.length > 0) {
       const lastText = content.findLastIndex((part) => isTextPart(part));
       const part = content[lastText];

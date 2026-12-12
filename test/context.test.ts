@@ -42,10 +42,10 @@ const CODEMODE_LINE =
 const TOOL_SEARCH_LINE =
   "- `tool_search` — call it directly. Signature: tool_search(args: unknown): Promise<unknown>;";
 const KAGI_LINE =
-  "- `mcp__kagi__kagi_search_fetch` (kagi) — not declared to you. " +
+  "- `kagi:kagi_search_fetch` → `mcp__kagi__kagi_search_fetch` (kagi) — not declared to you. " +
   "Reach it inside a codemode script: `await tools.mcp__kagi__kagi_search_fetch(...)`. " +
   `Signature: ${KAGI_SIGNATURE}`;
-const KAGI_DIRECT_LINE = `- \`mcp__kagi__kagi_search_fetch\` — call it directly. Signature: ${KAGI_SIGNATURE}`;
+const KAGI_DIRECT_LINE = `- \`kagi:kagi_search_fetch\` → \`mcp__kagi__kagi_search_fetch\` (kagi) — call it directly. Signature: ${KAGI_SIGNATURE}`;
 
 function kagiTool(): ToolInfo {
   return tool("mcp__kagi__kagi_search_fetch", "deferred", {
@@ -129,7 +129,7 @@ test("escaped triggers lose only the backslash in the model-facing message", () 
   assert.deepEqual(contents(result?.messages), ["please $PATH and %bash and &general"]);
 });
 
-test("resolved tools become registered names with one model-facing block", () => {
+test("resolved tools become label references with one model-facing block", () => {
   const run = setup();
   const result = run([user("%read list files")]);
   assert.deepEqual(contents(result?.messages), [
@@ -146,7 +146,7 @@ test("active model-only, codemode and deferred tools are direct in the model tex
   ]);
   const result = run([user("%codemode %tool_search %kagi:kagi_search_fetch")]);
   assert.deepEqual(contents(result?.messages), [
-    "`codemode` `tool_search` `mcp__kagi__kagi_search_fetch`\n\n<tool_mentions>\n" +
+    "`codemode` `tool_search` `kagi:kagi_search_fetch`\n\n<tool_mentions>\n" +
       `${CODEMODE_LINE}\n${TOOL_SEARCH_LINE}\n${KAGI_DIRECT_LINE}\n</tool_mentions>`,
   ]);
 });
@@ -161,11 +161,11 @@ test("tool_search alone leaves an inactive deferred tool literal but mentions it
   ]);
 });
 
-test("%kagi:kagi_search_fetch reaches the registered MCP identifier", () => {
+test("%kagi:kagi_search_fetch reaches the label in prose and the identifier in the block", () => {
   const run = setup();
   const result = run([user("%kagi:kagi_search_fetch cats")]);
   assert.deepEqual(contents(result?.messages), [
-    `\`mcp__kagi__kagi_search_fetch\` cats\n\n<tool_mentions>\n${KAGI_LINE}\n</tool_mentions>`,
+    `\`kagi:kagi_search_fetch\` cats\n\n<tool_mentions>\n${KAGI_LINE}\n</tool_mentions>`,
   ]);
 });
 
@@ -211,7 +211,7 @@ test("a message with several text parts gets one block after its last text", () 
     {
       type: "text",
       text:
-        "`mcp__kagi__kagi_search_fetch` two\n\n<tool_mentions>\n" +
+        "`kagi:kagi_search_fetch` two\n\n<tool_mentions>\n" +
         `${READ_LINE}\n${KAGI_LINE}\n</tool_mentions>`,
     },
   ]);

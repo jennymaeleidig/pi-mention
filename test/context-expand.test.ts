@@ -88,7 +88,7 @@ const bothCatalogs: Catalogs = { ...toolCatalogs, roles: roleCatalogs.roles };
 
 const directLine = `- \`read\` — call it directly. Signature: ${READ_SIGNATURE}`;
 const indirectLine =
-  "- `mcp__kagi__kagi_search_fetch` (kagi) — not declared to you. " +
+  "- `kagi:kagi_search_fetch` → `mcp__kagi__kagi_search_fetch` (kagi) — not declared to you. " +
   "Reach it inside a codemode script: " +
   "`await tools.mcp__kagi__kagi_search_fetch(...)`. " +
   `Signature: ${KAGI_SIGNATURE}`;
@@ -152,14 +152,14 @@ for (const row of routingRows) {
   });
 }
 
-test("a direct tool is replaced by its registered name and gets the direct line", () => {
+test("a direct tool becomes its label reference and gets the direct line", () => {
   assert.equal(expanded("%read list files").text, "`read` list files\n\n" + block(directLine));
 });
 
-test("an indirect MCP tool is replaced by its registered name and gets the indirect line", () => {
+test("an indirect MCP tool becomes its label reference and gets the indirect line", () => {
   assert.equal(
     expanded("%kagi:kagi_search_fetch cats").text,
-    "`mcp__kagi__kagi_search_fetch` cats\n\n" + block(indirectLine),
+    "`kagi:kagi_search_fetch` cats\n\n" + block(indirectLine),
   );
 });
 
@@ -170,7 +170,7 @@ test("every mention is replaced, but a repeated target is listed once", () => {
 test("entries follow first occurrence and each distinct target is listed once", () => {
   assert.equal(
     expanded("%kagi:kagi_search_fetch %read %kagi:kagi_search_fetch").text,
-    "`mcp__kagi__kagi_search_fetch` `read` `mcp__kagi__kagi_search_fetch`\n\n" +
+    "`kagi:kagi_search_fetch` `read` `kagi:kagi_search_fetch`\n\n" +
       block(indirectLine, directLine),
   );
 });
@@ -339,7 +339,7 @@ test("a multi-part message gets one block after its last text part", () => {
     {
       type: "text",
       text:
-        "`mcp__kagi__kagi_search_fetch` two\n\n<tool_mentions>\n" +
+        "`kagi:kagi_search_fetch` two\n\n<tool_mentions>\n" +
         `${directLine}\n${indirectLine}\n</tool_mentions>`,
     },
   ]);
@@ -609,7 +609,7 @@ test("a server root and one of its tools produce distinct bullets in occurrence 
   const live = serverCatalogs(serverRoot());
   assert.equal(
     expanded("%kagi %kagi:kagi_search_fetch", defaultSettings(), live).text,
-    "`kagi` `mcp__kagi__kagi_search_fetch`\n\n" + block(directServerLine, indirectLine),
+    "`kagi` `kagi:kagi_search_fetch`\n\n" + block(directServerLine, indirectLine),
   );
 });
 
@@ -623,6 +623,34 @@ test("an unresolved, incomplete or excluded server root stays literal", () => {
   assert.equal(expanded("%kagi", excluded, live).text, "%kagi");
   assert.equal(
     expanded("%kagi:kagi_search_fetch", excluded, live).text,
-    "`mcp__kagi__kagi_search_fetch`\n\n" + block(indirectLine),
+    "`kagi:kagi_search_fetch`\n\n" + block(indirectLine),
+  );
+});
+
+test("a repeated MCP tool keeps its label inline at every occurrence and lists once", () => {
+  assert.equal(
+    expanded("%kagi:kagi_search_fetch %kagi:kagi_search_fetch").text,
+    "`kagi:kagi_search_fetch` `kagi:kagi_search_fetch`\n\n" + block(indirectLine),
+  );
+});
+
+test("a directly reachable MCP tool keeps its label and names the registered name", () => {
+  const directMcp: Target = {
+    class: "tool",
+    label: "kagi:kagi_search_fetch",
+    name: "mcp__kagi__kagi_search_fetch",
+    server: "kagi",
+    reach: "direct",
+    identifier: "mcp__kagi__kagi_search_fetch",
+    signature: KAGI_SIGNATURE,
+  };
+  const live: Catalogs = { ...toolCatalogs, tools: [directMcp] };
+  assert.equal(
+    expanded("%kagi:kagi_search_fetch cats", defaultSettings(), live).text,
+    "`kagi:kagi_search_fetch` cats\n\n" +
+      block(
+        "- `kagi:kagi_search_fetch` → `mcp__kagi__kagi_search_fetch` (kagi) — " +
+          `call it directly. Signature: ${KAGI_SIGNATURE}`,
+      ),
   );
 });

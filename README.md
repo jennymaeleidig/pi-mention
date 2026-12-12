@@ -169,9 +169,9 @@ class.
 | Path        | Path         | `@`     | `@src/index.ts`           | path colour  | never              | Both keep `@src/index.ts`; pi core's file handling adds the file to the prompt.                                                                                                                                                                 |
 | Path        | Quoted path  | `@`     | `@"my notes/today.md"`    | path colour  | never              | Same as path; this is the form for a path containing spaces.                                                                                                                                                                                    |
 | Path        | Escaped path | `@`     | `@my\ notes/today.md`     | path colour  | never              | Same as path; terminal drag-and-drop escapes the spaces and the whole token is one span.                                                                                                                                                        |
-| Tool        | Tool         | `%`     | `%read`                   | tool colour  | `context`          | Transcript keeps `%read`. Expanded: `` `read` `` inline, plus one `<tool_mentions>` block after the prose.                                                                                                                                      |
+| Tool        | Tool         | `%`     | `%read`                   | tool colour  | `context`          | Transcript keeps `%read`. Expanded: a tool reference, `` `read` ``, plus one `<tool_mentions>` block after the prose.                                                                                                                           |
 | Tool        | Server root  | `%`     | `%kagi`                   | tool colour  | `context`          | Transcript keeps `%kagi`. Expanded: `` `kagi` `` inline, plus one brief server line with its tool count, route and capabilities summary.                                                                                                        |
-| Tool        | Server tool  | `%`     | `%kagi:kagi_search_fetch` | tool colour  | `context`          | Same as tool. An indirect server tool is mentionable only while `codemode` is active; the model is told to reach it inside a codemode script.                                                                                                   |
+| Tool        | Server tool  | `%`     | `%kagi:kagi_search_fetch` | tool colour  | `context`          | Same as tool: the prose keeps the typed label, `` `kagi:kagi_search_fetch` ``, and its block entry names `mcp__kagi__kagi_search_fetch`. An indirect tool is mentionable only while `codemode` is active.                                       |
 | Agent role  | Agent role   | `&`     | `&general`                | role colour  | `context`, leading | Transcript keeps `&general`. Expanded: a `[subagent dispatch: role "general"]` prefix, then the task.                                                                                                                                           |
 | URL         | URL          | none    | `https://example.com`     | URL colour   | never              | Both keep the URL literal.                                                                                                                                                                                                                      |
 
@@ -188,15 +188,15 @@ unresolved nor excluded mentions expand; they stay literal.
 ### One message through the stages
 
 ```text
-Draft       $tdd &general %read @src/index.ts https://example.com
+Draft       $tdd &general %read %kagi:kagi_search_fetch @src/index.ts https://example.com
 Transcript  [skill] tdd (ctrl+o to expand)
-            $tdd &general %read @src/index.ts https://example.com
+            $tdd &general %read %kagi:kagi_search_fetch @src/index.ts https://example.com
 Model       <skill name="tdd" location="…">…</skill>
 
             [subagent dispatch: role "general"]
             Call the `subagent` tool now and delegate …
 
-            `read` @src/index.ts https://example.com
+            `read` `kagi:kagi_search_fetch` @src/index.ts https://example.com
 
             <tool_mentions>…</tool_mentions>
 ```
@@ -206,8 +206,8 @@ distinct resolved `$skill` joins the block, so a multi-skill message shows one
 row naming them all. The context seam deletes a leading run of attached skill
 mentions and writes later ones as a skill reference, which keeps the first
 `&role` leading. In the example the
-role is leading; `%read` is expanded at the context seam, and the path and URL
-stay literal.
+role is leading; `%read` and the server tool become tool references at the
+context seam, and the path and URL stay literal.
 
 ## Grammar essentials
 
@@ -540,6 +540,10 @@ defaults guarantee the three triggers stay distinct.
   and cannot stay inline. If any skill name or path contains a quote or
   newline, or a body contains a line `</skill>`, the block is not built and
   every mention stays literal with one notice when there is a UI.
+- **Tools keep the typed label in prose.** A resolved `%tool` mention reaches
+  the model as its label in backticks, never as its registered name; the tool
+  block's entry names the registered name when the two differ. The transcript
+  keeps the typed token.
 - **Tool catalogs are not activation.** `tool_search`-only tools are omitted
   from the catalog, and a mention never activates a tool. An indirect
   `codemode` or `deferred` tool, including `%kagi:…`, is mentionable only while

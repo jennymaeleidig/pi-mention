@@ -31,7 +31,8 @@ literal everywhere, and no partial block is emitted.
    resolved skill, and append the full typed message after `\n\n`.
 3. At the context seam, delete a leading run of attached skill mentions and
    write later ones as skill references.
-4. Expand `%tool` mentions in the remaining prose, then append one tool block.
+4. Turn `%tool` mentions in the remaining prose into tool references, then
+   append one tool block.
 5. If the prose begins with `&role`, replace it with the dispatch prefix and
    leave the task text after a blank line.
 6. Unescape `\%`, `\$`, `\&` for the model only. The input seam persists the
@@ -82,18 +83,23 @@ therefore keeps the pointer without receiving the token twice, and a leading
 
 ## Tool
 
-A resolved tool mention is replaced inline by its registered name in backticks.
-One `<tool_mentions>` block is appended after the prose.
+A resolved tool mention becomes a **tool reference**: its label in backticks, in
+place. One `<tool_mentions>` block is appended after the prose. An entry leads
+with the label only when the label differs from the registered name, so the
+model never derives one from the other.
 
 ```text
 <tool_mentions>
 - `bash` — call it directly. Signature: bash(args: { command: string; timeout?: number; }): Promise<unknown>;
-- `mcp__kagi__kagi_search_fetch` (kagi) — not declared to you. Reach it inside a codemode script: `await tools.mcp__kagi__kagi_search_fetch(...)`. Signature: mcp__kagi__kagi_search_fetch(args: { limit?: number; query: string; }): Promise<unknown>;
+- `kagi:kagi_search_fetch` → `mcp__kagi__kagi_search_fetch` (kagi) — not declared to you. Reach it inside a codemode script: `await tools.mcp__kagi__kagi_search_fetch(...)`. Signature: mcp__kagi__kagi_search_fetch(args: { limit?: number; query: string; }): Promise<unknown>;
 </tool_mentions>
 ```
 
 - One entry per distinct target, in first-occurrence order. A repeated mention
-  is replaced every time and listed once.
+  is referenced every time and listed once. An entry's label is the first one
+  the user wrote for that target. When the label equals the registered name the
+  bullet is exactly `label`; otherwise it reads
+  `label` → `registered name` (server).
 - Direct means the tool is active and declared, including active `codemode` or
   `deferred` tools: "call it directly."
 - Indirect means an inactive `codemode` or `deferred` tool while `codemode` is
@@ -108,13 +114,13 @@ One `<tool_mentions>` block is appended after the prose.
 - The block is appended after the prose. If a skill block is present, the model
   sees `skill block\n\nprose\n\ntool block`.
 - The transcript keeps the typed `%tool` tokens; only the expanded message has
-  the registered names and the block.
+  the tool references and the block.
 
 ## Server
 
-A resolved server mention is replaced inline by its backticked alias. It
-contributes one entry to the same `<tool_mentions>` block, rendered by the
-tool-block renderer.
+A resolved server mention becomes a tool reference: its backticked alias, in
+place. It contributes one entry to the same `<tool_mentions>` block, rendered by
+the tool-block renderer.
 
 ```text
 <tool_mentions>
@@ -136,7 +142,7 @@ tool-block renderer.
 - A server root and its tools are distinct targets: mentioning both yields both
   bullets, in first-occurrence order.
 - The transcript keeps the typed `%server`; only the expanded message has the
-  alias and the block.
+  alias reference and the block.
 
 ## Agent role
 
@@ -171,35 +177,35 @@ The user selected the `general` role but gave no task. Do not call the `subagent
 
 `M` is the expanded message; `T` is the transcript.
 
-| Input                            | Target                | M                                                      | T                                               |
-| -------------------------------- | --------------------- | ------------------------------------------------------ | ----------------------------------------------- |
-| `$tdd please review this`        | skill `tdd`           | skill block + `\n\nplease review this`                 | `[skill] tdd` row + `$tdd please review this`   |
-| `please $tdd this`               | skill `tdd`           | skill block + \`\n\nplease \`tdd\` this\`              | `[skill] tdd` row + `please $tdd this`          |
-| `$tdd please $tdd this`          | skill `tdd`           | skill block + \`\n\nplease \`tdd\` this\`              | `[skill] tdd` row + `$tdd please $tdd this`     |
-| `$tdd`                           | skill `tdd`           | skill block                                            | `[skill] tdd` row + `$tdd`                      |
-| `$tdd $other do it`              | skills `tdd`, `other` | combined skill block + `\n\ndo it`                     | `[skill] tdd, other` row + `$tdd $other do it`  |
-| `$tdd $other`                    | skills `tdd`, `other` | combined skill block                                   | `[skill] tdd, other` row + `$tdd $other`        |
-| `$tdd $other, do it`             | skills `tdd`, `other` | combined skill block + `, do it`                       | `[skill] tdd, other` row + `$tdd $other, do it` |
-| `$tdd, do it`                    | skill `tdd`           | skill block + `, do it`                                | `[skill] tdd` row + `$tdd, do it`               |
-| `$nope $tdd`                     | skill `tdd`           | skill block + \`\n\n$nope \`tdd\`\`                    | `[skill] tdd` row + `$nope $tdd`                |
-| `$nope`                          | none                  | `$nope`                                                | `$nope`                                         |
-| `$tdd please \$PATH`             | skill `tdd`           | skill block + `\n\nplease $PATH`                       | `[skill] tdd` row + `$tdd please \$PATH`        |
-| `%bash list files`               | tool `bash`, direct   | `` `bash` list files `` + tool block                   | `%bash list files`                              |
-| `%kagi:kagi_search_fetch cats`   | tool, indirect        | `` `mcp__kagi__kagi_search_fetch` cats `` + tool block | `%kagi:kagi_search_fetch cats`                  |
-| `%kagi list`                     | server `kagi`, direct | `` `kagi` list `` + tool block                         | `%kagi list`                                    |
-| `%kagi %kagi:kagi_search_fetch`  | server + tool         | `` `kagi` `mcp__kagi__kagi_search_fetch` `` + block    | `%kagi %kagi:kagi_search_fetch`                 |
-| `%bash %bash`                    | tool `bash`           | `` `bash` `bash` `` + one tool block entry             | `%bash %bash`                                   |
-| `%bash, please`                  | tool `bash`           | `` `bash`, please `` + tool block                      | `%bash, please`                                 |
-| `&general summarise this`        | role `general`        | dispatch prefix + `\n\nsummarise this`                 | `&general summarise this`                       |
-| `please &general summarise this` | role `general`        | unchanged                                              | `please &general summarise this`                |
-| `&general`                       | role `general`        | no-task dispatch text                                  | `&general`                                      |
-| `&general,`                      | role `general`        | no-task dispatch text                                  | `&general,`                                     |
-| `&general, do it`                | role `general`        | dispatch prefix + `\n\ndo it`                          | `&general, do it`                               |
-| `&general x &general y`          | role `general`        | dispatch prefix + `\n\nx &general y`                   | unchanged                                       |
-| `\$PATH`                         | none                  | `$PATH`                                                | `\$PATH`                                        |
-| fenced `%bash`                   | none                  | unchanged                                              | unchanged                                       |
-| `$tdd %read this`                | skill + tool          | skill block + `\n\n` + `` `read` this `` + tool block  | `[skill] tdd` row + `$tdd %read this`           |
-| `$tdd &general do it`            | skill + role          | skill block + `\n\n` + dispatch prefix + `\n\ndo it`   | `[skill] tdd` row + `$tdd &general do it`       |
+| Input                            | Target                | M                                                     | T                                               |
+| -------------------------------- | --------------------- | ----------------------------------------------------- | ----------------------------------------------- |
+| `$tdd please review this`        | skill `tdd`           | skill block + `\n\nplease review this`                | `[skill] tdd` row + `$tdd please review this`   |
+| `please $tdd this`               | skill `tdd`           | skill block + \`\n\nplease \`tdd\` this\`             | `[skill] tdd` row + `please $tdd this`          |
+| `$tdd please $tdd this`          | skill `tdd`           | skill block + \`\n\nplease \`tdd\` this\`             | `[skill] tdd` row + `$tdd please $tdd this`     |
+| `$tdd`                           | skill `tdd`           | skill block                                           | `[skill] tdd` row + `$tdd`                      |
+| `$tdd $other do it`              | skills `tdd`, `other` | combined skill block + `\n\ndo it`                    | `[skill] tdd, other` row + `$tdd $other do it`  |
+| `$tdd $other`                    | skills `tdd`, `other` | combined skill block                                  | `[skill] tdd, other` row + `$tdd $other`        |
+| `$tdd $other, do it`             | skills `tdd`, `other` | combined skill block + `, do it`                      | `[skill] tdd, other` row + `$tdd $other, do it` |
+| `$tdd, do it`                    | skill `tdd`           | skill block + `, do it`                               | `[skill] tdd` row + `$tdd, do it`               |
+| `$nope $tdd`                     | skill `tdd`           | skill block + \`\n\n$nope \`tdd\`\`                   | `[skill] tdd` row + `$nope $tdd`                |
+| `$nope`                          | none                  | `$nope`                                               | `$nope`                                         |
+| `$tdd please \$PATH`             | skill `tdd`           | skill block + `\n\nplease $PATH`                      | `[skill] tdd` row + `$tdd please \$PATH`        |
+| `%bash list files`               | tool `bash`, direct   | `` `bash` list files `` + tool block                  | `%bash list files`                              |
+| `%kagi:kagi_search_fetch cats`   | tool, indirect        | `` `kagi:kagi_search_fetch` cats `` + tool block      | `%kagi:kagi_search_fetch cats`                  |
+| `%kagi list`                     | server `kagi`, direct | `` `kagi` list `` + tool block                        | `%kagi list`                                    |
+| `%kagi %kagi:kagi_search_fetch`  | server + tool         | `` `kagi` `kagi:kagi_search_fetch` `` + block         | `%kagi %kagi:kagi_search_fetch`                 |
+| `%bash %bash`                    | tool `bash`           | `` `bash` `bash` `` + one tool block entry            | `%bash %bash`                                   |
+| `%bash, please`                  | tool `bash`           | `` `bash`, please `` + tool block                     | `%bash, please`                                 |
+| `&general summarise this`        | role `general`        | dispatch prefix + `\n\nsummarise this`                | `&general summarise this`                       |
+| `please &general summarise this` | role `general`        | unchanged                                             | `please &general summarise this`                |
+| `&general`                       | role `general`        | no-task dispatch text                                 | `&general`                                      |
+| `&general,`                      | role `general`        | no-task dispatch text                                 | `&general,`                                     |
+| `&general, do it`                | role `general`        | dispatch prefix + `\n\ndo it`                         | `&general, do it`                               |
+| `&general x &general y`          | role `general`        | dispatch prefix + `\n\nx &general y`                  | unchanged                                       |
+| `\$PATH`                         | none                  | `$PATH`                                               | `\$PATH`                                        |
+| fenced `%bash`                   | none                  | unchanged                                             | unchanged                                       |
+| `$tdd %read this`                | skill + tool          | skill block + `\n\n` + `` `read` this `` + tool block | `[skill] tdd` row + `$tdd %read this`           |
+| `$tdd &general do it`            | skill + role          | skill block + `\n\n` + dispatch prefix + `\n\ndo it`  | `[skill] tdd` row + `$tdd &general do it`       |
 
 ## Seam
 
@@ -230,7 +236,7 @@ failure for the adapter's one notice. The `pi` adapter supplies a `SkillSource`
 owns per-part expansion, the leading-role rule, one tool block after the last
 text part of a message, deduplication, unescaping and change detection. It
 returns `undefined` when nothing changed, keeping a no-op context event free of
-an event result. Tool mentions expand inline and share one block; only the first
+an event result. Tool mentions become tool references and share one block; only the first
 non-whitespace prose token, after any native skill block, may become the role
 dispatch prefix. Every other role mention stays literal. The role body is never
 read or inlined.

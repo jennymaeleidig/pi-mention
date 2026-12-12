@@ -11,8 +11,11 @@ host TUI, which the suite cannot drive.
 - [ ] A multi-skill message shows one row naming every distinct skill and one
       combined block; a repeated skill is attached once.
 - [ ] A pathless or unresolved `$skill` stays literal without a notice.
-- [ ] `%tool` expands inline and produces one `<tool_mentions>` block.
-- [ ] A repeated `%tool` is replaced every time but listed once.
+- [ ] `%tool` becomes its label in backticks and produces one
+      `<tool_mentions>` block.
+- [ ] A repeated `%tool` is referenced every time but listed once.
+- [ ] `%server:tool` keeps `server:tool` inline, and its block entry names
+      `mcp__server__tool`.
 - [ ] `%server` resolves to its server root, expands inline to the alias, and
       produces one brief server line with its tool count and route.
 - [ ] The server row appears above that server's tools in the picker.
