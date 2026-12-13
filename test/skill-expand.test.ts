@@ -116,6 +116,7 @@ test("a skill mention with any other content keeps the typed tail", () => {
   assert.equal(expanded("$tdd,").text, `${TDD}\n\n$tdd,`);
   assert.equal(expanded("$tdd, please").text, `${TDD}\n\n$tdd, please`);
   assert.equal(expanded("$tdd &general do it").text, `${TDD}\n\n$tdd &general do it`);
+  assert.equal(expanded("$tdd $nope").text, `${TDD}\n\n$tdd $nope`);
 });
 
 test("code stays literal and the input seam keeps every escape for the transcript", () => {

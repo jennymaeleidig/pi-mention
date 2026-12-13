@@ -36,9 +36,20 @@ test("roles mirror tinysubagent: project wins, filename falls back, malformed sk
       "worker.md",
       "---\nname: worker\ndescription: Worker\ntools:\n  - read\n  - bash\n---\n",
     );
+    writeRole(
+      join(project, ".pi", "agents"),
+      "spaced.md",
+      '---\nname: spaced\ndescription: Spaced\ntools: " read ,, grep ,  ls "\n---\n',
+    );
+    writeRole(
+      join(project, ".pi", "agents"),
+      "empty.md",
+      '---\nname: empty\ndescription: Empty\ntools: ""\n---\n',
+    );
     writeRole(join(project, ".pi", "agents"), "bad.md", "---\n: [\n---\n");
 
     assert.deepEqual(roleCatalog(project, userRoot), [
+      { class: "role", label: "empty", name: "empty", description: "Empty" },
       { class: "role", label: "general", name: "general", description: "Project general" },
       { class: "role", label: "helper", name: "helper", description: "" },
       {
@@ -47,6 +58,13 @@ test("roles mirror tinysubagent: project wins, filename falls back, malformed sk
         name: "review",
         description: "Review work",
         roleTools: ["read", "grep", "codegraph_*"],
+      },
+      {
+        class: "role",
+        label: "spaced",
+        name: "spaced",
+        description: "Spaced",
+        roleTools: ["read", "grep", "ls"],
       },
       {
         class: "role",

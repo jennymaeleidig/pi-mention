@@ -266,7 +266,7 @@ test("a role with no task asks instead of emitting a malformed call", () => {
   }
 });
 
-test("a leading role dispatches while an inline role is substantiated", () => {
+test("a leading role dispatches while an inline role becomes a reference", () => {
   const roles = withRoles({ general: "General-purpose subagent." });
   try {
     const run = setup(defaultTools(), ["read", "codemode"], roles);
@@ -316,7 +316,7 @@ test("a role after the native skill block expands, with tools replaced in its ta
   }
 });
 
-test("a role in a later text part is substantiated, not dispatched", () => {
+test("a role in a later text part becomes a reference, not a dispatch", () => {
   const roles = withRoles({ general: "General-purpose subagent." });
   try {
     const run = setup(defaultTools(), ["read", "codemode"], roles);

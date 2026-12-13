@@ -30,7 +30,7 @@ src/core/            no pi imports, no I/O
   grammar.ts         parse: mentions, spans, code ranges
   resolve.ts         label + catalog -> target, path candidate order
   skill-expand.ts    $ skill block builder and input seam
-  context-expand.ts  message-level context seam: % tool, & role,
+  context-expand.ts  message-level context seam: % tool, & role references,
                      skill-reference rewriting, escapes
   target.ts          target identity and history lookup
   document.ts        text + catalogs + url detector -> spans and lines
@@ -104,16 +104,18 @@ frontmatter-stripped body); expansion itself never reads a file. The optional
 source keeps the seam pure while the pi adapter owns the I/O.
 
 `expandContextMessages` is the context seam's one interface. It owns per-part
-expansion, skill-reference rewriting, the leading-role rule, one
-`<tool_mentions>` block after the last text part of a message,
-first-occurrence deduplication, model-facing unescaping and change detection. It
-returns `undefined` when nothing changed, so the adapter can return no event
-result. Tool mentions become tool references in place; a resolved leading role
-becomes the dispatch prefix, and a role with only whitespace and punctuation
-after it gets the no-task instruction. Mid-sentence, later, unresolved and excluded mentions stay
-literal, and no role body is read or inlined. `ToolReach` is `direct` or
-`indirect`, and `targetKey` keeps the block, the adapter and the catalog
-agreeing on identity and first-occurrence order.
+expansion, skill-reference rewriting, the leading-role rule, a role block and a
+`<tool_mentions>` block after the last text part of a message, first-occurrence
+deduplication, model-facing unescaping and change detection. It returns
+`undefined` when nothing changed, so the adapter can return no event result.
+Tool mentions become tool references in place; a resolved leading role becomes
+the dispatch prefix, and a role with only whitespace and punctuation after it
+gets the no-task instruction. Every other resolved role mention becomes a role
+reference and one `<role_mentions>` entry, unless a dispatch already fired, in
+which case later roles stay literal. Mid-sentence and later unresolved or
+excluded mentions stay literal, and no role body is read or inlined. `ToolReach`
+is `direct` or `indirect`, and `targetKey` keeps each block, the adapter and the
+catalog agreeing on identity and first-occurrence order.
 
 `mentionDocument` is the colour seam's one interface. It owns parsing, path
 probing through `pathCandidates`, resolution, URL mentions, span validation and

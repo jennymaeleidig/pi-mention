@@ -89,6 +89,16 @@ export function buildSkillBlock(source: SkillSource | readonly SkillSource[]): s
   );
 }
 
+/** Every resolved skill mention, including repeats, in span order. */
+function resolvedSkillMentions(resolved: readonly ResolvedMention[]): ResolvedMention[] {
+  return resolved
+    .filter(
+      (mention) =>
+        mention.mention.class === "skill" && mention.status === "resolved" && mention.target,
+    )
+    .sort((a, b) => a.mention.span.start - b.mention.span.start);
+}
+
 /**
  * Every skill mention that resolved, in span order, with repeated targets
  * removed. Expansion attaches all of them; unresolved and excluded mentions
@@ -97,11 +107,8 @@ export function buildSkillBlock(source: SkillSource | readonly SkillSource[]): s
 export function resolvedSkills(resolved: readonly ResolvedMention[]): ResolvedMention[] {
   const seen = new Set<string>();
   const skills: ResolvedMention[] = [];
-  for (const mention of [...resolved].sort((a, b) => a.mention.span.start - b.mention.span.start)) {
-    if (mention.mention.class !== "skill" || mention.status !== "resolved" || !mention.target) {
-      continue;
-    }
-    const key = targetKey(mention.target);
+  for (const mention of resolvedSkillMentions(resolved)) {
+    const key = targetKey(mention.target!);
     if (seen.has(key)) continue;
     seen.add(key);
     skills.push(mention);
@@ -115,19 +122,13 @@ export function resolvedSkills(resolved: readonly ResolvedMention[]): ResolvedMe
  * punctuation mark, an unresolved mention or another token class.
  */
 function withoutAttachedSkills(message: string, resolved: readonly ResolvedMention[]): string {
-  const spans = resolved
-    .filter(
-      (mention) =>
-        mention.mention.class === "skill" && mention.status === "resolved" && mention.target,
-    )
-    .sort((a, b) => b.mention.span.start - a.mention.span.start);
   let out = message;
-  for (const span of spans) {
-    out = out.slice(0, span.mention.span.start) + out.slice(span.mention.span.end);
+  for (const mention of [...resolvedSkillMentions(resolved)].reverse()) {
+    const { start, end } = mention.mention.span;
+    out = out.slice(0, start) + out.slice(end);
   }
   return out;
 }
-
 /**
  * Expand a message at the pure input seam.
  *

@@ -269,7 +269,7 @@ test("punctuation after a leading role is stripped from a real task", () => {
   });
 });
 
-test("a leading role dispatches while every inline role is substantiated", () => {
+test("a leading role dispatches while every inline role becomes a reference", () => {
   assert.deepEqual(roleExpanded("please &general summarise this"), {
     text: "please `general` summarise this\n\n" + roleBlock(generalLine),
   });
@@ -318,7 +318,7 @@ test("the role block precedes the tool block", () => {
   );
 });
 
-test("an inline role after the skill block is substantiated and later parts work too", () => {
+test("an inline role after the skill block becomes a reference and later parts work too", () => {
   assert.equal(
     roleExpanded(`${skillBlock}\n\nplease ask &review about it`).text,
     `${skillBlock}\n\nplease ask \`review\` about it\n\n${roleBlock(reviewLine)}`,
@@ -422,8 +422,50 @@ test("only the first prose part may lead with a role", () => {
   assert.ok(result);
   assert.deepEqual(result.content, [
     { type: "text", text: dispatch("general", "do it") },
-    { type: "text", text: `\`general\` again\n\n${roleBlock(generalLine)}` },
+    { type: "text", text: "&general again" },
   ]);
+});
+
+test("a dispatch in one part leaves every later role literal", () => {
+  const result = parts([
+    { type: "text", text: "&general do it" },
+    { type: "text", text: "ask &review please" },
+  ]);
+  assert.ok(result);
+  assert.deepEqual(result.content, [
+    { type: "text", text: dispatch("general", "do it") },
+    { type: "text", text: "ask &review please" },
+  ]);
+});
+
+test("role entries dedupe across parts", () => {
+  const result = parts([
+    { type: "text", text: "please &review" },
+    { type: "text", text: "and &review again" },
+  ]);
+  assert.ok(result);
+  assert.deepEqual(result.content, [
+    { type: "text", text: "please `review`" },
+    { type: "text", text: `and \`review\` again\n\n${roleBlock(reviewLine)}` },
+  ]);
+});
+
+test("a multi-line description collapses and a sentence gains its period", () => {
+  const live: Catalogs = {
+    ...roleCatalogs,
+    roles: [
+      { class: "role", label: "multi", name: "multi", description: "Line one\n  line two" },
+      { class: "role", label: "tidy", name: "tidy", description: "Tidy work." },
+    ],
+  };
+  assert.equal(
+    roleExpanded("ask &multi", defaultSettings(), live).text,
+    "ask `multi`\n\n<role_mentions>\n- `multi` — Line one line two. All tools.\n</role_mentions>",
+  );
+  assert.equal(
+    roleExpanded("ask &tidy", defaultSettings(), live).text,
+    "ask `tidy`\n\n<role_mentions>\n- `tidy` — Tidy work. All tools.\n</role_mentions>",
+  );
 });
 
 test("an unchanged multi-part message returns undefined", () => {

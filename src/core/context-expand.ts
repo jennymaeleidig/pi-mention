@@ -27,8 +27,9 @@ function isTextPart(part: ContextPart): part is TextPart {
 
 interface ExpandedText {
   text: string;
-  toolEntries: ToolEntry[];
-  roleEntries: RoleEntry[];
+  toolEntries: BlockEntry[];
+  roleEntries: BlockEntry[];
+  dispatched: boolean;
 }
 
 /** One block entry: the label the prose used, and the target it names. */
@@ -36,9 +37,6 @@ interface BlockEntry {
   label: string;
   target: Target;
 }
-
-type ToolEntry = BlockEntry;
-type RoleEntry = BlockEntry;
 
 /** True when the text has prose after any leading native skill block. */
 function hasProseAfterSkillBlock(text: string): boolean {
@@ -143,15 +141,17 @@ function roleNoTaskText(name: string): string {
 }
 
 /** Collapse whitespace runs, including newlines, to one line. */
-function oneLine(text: string): string {
+function collapseToLine(text: string): string {
   return text.replace(/\s+/gu, " ").trim();
 }
 
 /** One role-block entry: its description and declared tool restriction. */
-function roleBlockLine({ label, target }: RoleEntry): string {
-  const description = oneLine(target.description ?? "");
+function roleBlockLine({ label, target }: BlockEntry): string {
+  const description = collapseToLine(target.description ?? "");
+  const sentence =
+    description === "" || /[.!?]$/u.test(description) ? description : `${description}.`;
   const tools = target.roleTools?.length ? `Tools: ${target.roleTools.join(", ")}.` : "All tools.";
-  return description ? `- \`${label}\` — ${description} ${tools}` : `- \`${label}\` — ${tools}`;
+  return sentence === "" ? `- \`${label}\` — ${tools}` : `- \`${label}\` — ${sentence} ${tools}`;
 }
 
 /** The leading mention that dispatches, when it resolves to a live role. */
@@ -175,20 +175,12 @@ function eligibleRoleMentions(
   resolved: readonly ResolvedMention[],
   catalogs: Catalogs,
 ): ResolvedMention[] {
-  const prose = proseStart(message) ?? message.length;
-  return resolved
-    .filter(
-      (candidate) =>
-        candidate.mention.class === "role" &&
-        candidate.status === "resolved" &&
-        candidate.target !== undefined &&
-        candidate.mention.span.start >= prose &&
-        liveRoleTarget(candidate.target, catalogs) !== undefined,
-    )
-    .sort((a, b) => a.mention.span.start - b.mention.span.start);
+  return eligibleMentions(message, resolved, "role").filter(
+    (candidate) => liveRoleTarget(candidate.target!, catalogs) !== undefined,
+  );
 }
 
-function uniqueRoleEntries(mentions: readonly ResolvedMention[], catalogs: Catalogs): RoleEntry[] {
+function uniqueRoleEntries(mentions: readonly ResolvedMention[], catalogs: Catalogs): BlockEntry[] {
   return dedupeEntries(
     mentions.map((candidate) => ({
       label: candidate.mention.label,
@@ -198,8 +190,21 @@ function uniqueRoleEntries(mentions: readonly ResolvedMention[], catalogs: Catal
 }
 
 /** Render the one `<role_mentions>` block that follows the prose. */
-function roleBlockText(entries: readonly RoleEntry[]): string {
+function roleBlockText(entries: readonly BlockEntry[]): string {
   return `<role_mentions>\n${entries.map(roleBlockLine).join("\n")}\n</role_mentions>`;
+}
+
+/** Append the role block, then the tool block, after the prose. */
+function appendBlocks(
+  text: string,
+  roleEntries: readonly BlockEntry[],
+  toolEntries: readonly BlockEntry[],
+): string {
+  const blocks = [
+    ...(roleEntries.length > 0 ? [roleBlockText(roleEntries)] : []),
+    ...(toolEntries.length > 0 ? [toolBlockText(toolEntries)] : []),
+  ];
+  return blocks.length === 0 ? text : `${text}\n\n${blocks.join("\n\n")}`;
 }
 
 /** A reference replacement: the mention span and the label it becomes. */
@@ -262,7 +267,7 @@ function serverBlockLine(target: Target): string {
  * never has to derive the callable name from the label the prose carried. When
  * the two are the same word the bullet is unchanged.
  */
-function toolBlockLine({ label, target }: ToolEntry): string {
+function toolBlockLine({ label, target }: BlockEntry): string {
   if (target.serverRoot) return serverBlockLine(target);
   const name = targetKey(target);
   const referenceLead =
@@ -280,15 +285,17 @@ function toolBlockLine({ label, target }: ToolEntry): string {
   return `- ${referenceLead} — call it directly. Signature: ${toolFallbackSignature(target)}`;
 }
 
-function eligibleToolMentions(
+/** Every resolved mention of one class from the prose onward, in span order. */
+function eligibleMentions(
   message: string,
   resolved: readonly ResolvedMention[],
+  className: "tool" | "role",
 ): ResolvedMention[] {
   const prose = proseStart(message) ?? message.length;
   return resolved
     .filter(
       (candidate) =>
-        candidate.mention.class === "tool" &&
+        candidate.mention.class === className &&
         candidate.status === "resolved" &&
         candidate.target !== undefined &&
         candidate.mention.span.start >= prose,
@@ -296,7 +303,13 @@ function eligibleToolMentions(
     .sort((a, b) => a.mention.span.start - b.mention.span.start);
 }
 
-function uniqueToolEntries(mentions: readonly ResolvedMention[], catalogs: Catalogs): ToolEntry[] {
+function eligibleToolMentions(
+  message: string,
+  resolved: readonly ResolvedMention[],
+): ResolvedMention[] {
+  return eligibleMentions(message, resolved, "tool");
+}
+function uniqueToolEntries(mentions: readonly ResolvedMention[], catalogs: Catalogs): BlockEntry[] {
   return dedupeEntries(
     mentions.map((candidate) => ({
       label: candidate.mention.label,
@@ -306,7 +319,7 @@ function uniqueToolEntries(mentions: readonly ResolvedMention[], catalogs: Catal
 }
 
 /** Render the one `<tool_mentions>` block that follows the prose. */
-function toolBlockText(entries: readonly ToolEntry[]): string {
+function toolBlockText(entries: readonly BlockEntry[]): string {
   return `<tool_mentions>\n${entries.map(toolBlockLine).join("\n")}\n</tool_mentions>`;
 }
 
@@ -380,7 +393,7 @@ function rewriteSkillMentions(text: string, settings: Settings): string {
  * Every resolved tool mention, and every resolved role mention when no leading
  * role dispatches, becomes a backticked reference in place. A leading role
  * mention, after any native skill block, becomes the dispatch prefix instead;
- * in that case no role is substantiated. Escapes lose their backslash for the
+ * in that case no role becomes a reference. Escapes lose their backslash for the
  * model only. The returned entries are the distinct targets for each block.
  */
 function expandText(
@@ -388,11 +401,17 @@ function expandText(
   catalogs: Catalogs,
   settings: Settings,
   allowRole = true,
+  allowRoleReferences = true,
 ): ExpandedText {
   const hasToolTrigger = text.includes(settings.triggers.tool);
   const hasRoleTrigger = text.includes(settings.triggers.role);
   if (!hasToolTrigger && !hasRoleTrigger) {
-    return { text: unescapeExpandedText(text, settings), toolEntries: [], roleEntries: [] };
+    return {
+      text: unescapeExpandedText(text, settings),
+      toolEntries: [],
+      roleEntries: [],
+      dispatched: false,
+    };
   }
 
   const { mentions } = parse(text, triggerSpecs(settings));
@@ -400,13 +419,19 @@ function expandText(
     (mention) => mention.class === "tool" || mention.class === "role",
   );
   if (expandable.length === 0) {
-    return { text: unescapeExpandedText(text, settings), toolEntries: [], roleEntries: [] };
+    return {
+      text: unescapeExpandedText(text, settings),
+      toolEntries: [],
+      roleEntries: [],
+      dispatched: false,
+    };
   }
 
   const resolved = resolve(expandable, catalogs, settings);
   const dispatch = allowRole ? leadingDispatch(text, resolved, catalogs) : undefined;
   const toolMentions = eligibleToolMentions(text, resolved);
-  const roleMentions = dispatch ? [] : eligibleRoleMentions(text, resolved, catalogs);
+  const roleMentions =
+    dispatch || !allowRoleReferences ? [] : eligibleRoleMentions(text, resolved, catalogs);
 
   const references: Reference[] = [...toolMentions, ...roleMentions].map((candidate) => ({
     ...candidate.mention.span,
@@ -429,14 +454,17 @@ function expandText(
     text: unescapeExpandedText(expandedText, settings),
     toolEntries: uniqueToolEntries(toolMentions, catalogs),
     roleEntries: uniqueRoleEntries(roleMentions, catalogs),
+    dispatched: dispatch !== undefined,
   };
 }
 /**
  * Expand the user messages the model is about to receive.
  *
  * This is the context seam's one interface. It owns per-part expansion, the
- * leading-role rule, one tool block after the last text part of a message, the
- * deduplication of that block, model-facing unescaping and change detection.
+ * leading-role rule, one role block and one tool block after the last text part
+ * of a message, the deduplication of each block, model-facing unescaping and
+ * change detection.
+ *
  * Non-user messages, non-text parts, and a message with nothing to expand are
  * returned by reference. `undefined` means no message changed.
  */
@@ -453,24 +481,29 @@ export function expandContextMessages<T extends ContextMessage>(
     if (typeof message.content === "string") {
       const base = rewriteSkillMentions(message.content, settings);
       const { text, toolEntries, roleEntries } = expandText(base, catalogs, settings);
-      let rewritten = text;
-      if (roleEntries.length > 0) rewritten += `\n\n${roleBlockText(roleEntries)}`;
-      if (toolEntries.length > 0) rewritten += `\n\n${toolBlockText(toolEntries)}`;
+      const rewritten = appendBlocks(text, roleEntries, toolEntries);
       if (rewritten === message.content) return message;
       changed = true;
       return { ...message, content: rewritten } as T;
     }
 
     let messageChanged = false;
-    const allToolEntries: ToolEntry[] = [];
-    const allRoleEntries: RoleEntry[] = [];
+    const allToolEntries: BlockEntry[] = [];
+    const allRoleEntries: BlockEntry[] = [];
     let proseSeen = false;
+    let dispatched = false;
     const content = message.content.map((part) => {
       if (!isTextPart(part)) return part;
       const base = rewriteSkillMentions(part.text, settings);
-      const allowRole = !proseSeen;
+      const allowRole = !proseSeen && !dispatched;
       if (hasProseAfterSkillBlock(base)) proseSeen = true;
-      const { text, toolEntries, roleEntries } = expandText(base, catalogs, settings, allowRole);
+      const {
+        text,
+        toolEntries,
+        roleEntries,
+        dispatched: partDispatched,
+      } = expandText(base, catalogs, settings, allowRole, !dispatched);
+      if (partDispatched) dispatched = true;
       allToolEntries.push(...toolEntries);
       allRoleEntries.push(...roleEntries);
       if (text === part.text) return part;
@@ -481,14 +514,10 @@ export function expandContextMessages<T extends ContextMessage>(
     const toolEntries = dedupeEntries(allToolEntries);
     const roleEntries = dedupeEntries(allRoleEntries);
     if (toolEntries.length > 0 || roleEntries.length > 0) {
-      const blocks = [
-        ...(roleEntries.length > 0 ? [roleBlockText(roleEntries)] : []),
-        ...(toolEntries.length > 0 ? [toolBlockText(toolEntries)] : []),
-      ].join("\n\n");
       const lastText = content.findLastIndex((part) => isTextPart(part));
       const part = content[lastText];
       if (part && isTextPart(part)) {
-        content[lastText] = { ...part, text: `${part.text}\n\n${blocks}` };
+        content[lastText] = { ...part, text: appendBlocks(part.text, roleEntries, toolEntries) };
         messageChanged = true;
       }
     }

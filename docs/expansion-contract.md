@@ -33,7 +33,7 @@ literal everywhere, and no partial block is emitted.
 3. At the context seam, delete a leading run of attached skill mentions and
    write later ones as skill references.
 4. If the prose begins with a `&role`, replace it with the dispatch prefix and
-   leave the task text after a blank line. No role is then substantiated.
+   leave the task text after a blank line. No role then becomes a reference.
 5. Otherwise, turn every resolved `&role` mention into a role reference and
    append one role block.
 6. Turn `%tool` mentions in the remaining prose into tool references, then
@@ -157,7 +157,7 @@ Only a leading role mention dispatches: the first non-whitespace token of the
 prose. Every other resolved role mention becomes a role reference — its label in
 backticks, in place — and one `<role_mentions>` block follows the prose. A
 leading dispatch suppresses the block, and every later role mention then stays
-literal: a message either dispatches or substantiates. The role body is never
+literal: a message either dispatches or becomes role references. The role body is never
 inlined.
 
 With a task, replace the mention in place with:

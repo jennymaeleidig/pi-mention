@@ -88,6 +88,14 @@ test("every resolved skill joins the block; unknown skills and code stay literal
       { name: "skill:other", source: "skill", sourceInfo: { path: file, baseDir: dir } },
     ]);
 
+    const bare = await run("$tdd");
+    assert.equal(bare.result.action, "transform");
+    if (bare.result.action === "transform") {
+      const block = parseSkillBlock(bare.result.text);
+      assert.equal(block?.name, "tdd");
+      assert.equal(block?.userMessage, undefined);
+    }
+
     const later = await run("$tdd $other");
     assert.equal(later.result.action, "transform");
     if (later.result.action === "transform") {
