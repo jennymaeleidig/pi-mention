@@ -103,12 +103,19 @@ test("every resolved skill is attached and the row names them all", () => {
     "## code-review\n\nReferences are relative to /abs/review.\n\nReview carefully.\n" +
     "</skill>";
 
-  assert.equal(expanded("$tdd").text, `${TDD}\n\n$tdd`);
-  assert.equal(expanded("$tdd $code-review").text, `${both}\n\n$tdd $code-review`);
-  assert.equal(expanded("$tdd $tdd").text, `${TDD}\n\n$tdd $tdd`);
+  assert.equal(expanded("$tdd").text, TDD);
+  assert.equal(expanded("$tdd $code-review").text, both);
+  assert.equal(expanded("$tdd $tdd").text, TDD);
   assert.equal(expanded("$nope $tdd").text, `${TDD}\n\n$nope $tdd`);
   assert.equal(expanded("$nope").text, "$nope");
   assert.equal(expanded("$nope").skillBlock, undefined);
+});
+
+test("a skill mention with any other content keeps the typed tail", () => {
+  assert.equal(expanded("  $tdd  ").text, TDD);
+  assert.equal(expanded("$tdd,").text, `${TDD}\n\n$tdd,`);
+  assert.equal(expanded("$tdd, please").text, `${TDD}\n\n$tdd, please`);
+  assert.equal(expanded("$tdd &general do it").text, `${TDD}\n\n$tdd &general do it`);
 });
 
 test("code stays literal and the input seam keeps every escape for the transcript", () => {

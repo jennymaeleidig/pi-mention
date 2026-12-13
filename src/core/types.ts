@@ -50,6 +50,8 @@ export interface Target {
   toolCount?: number;
   /** A server root's capabilities summary, already collapsed to one line. */
   summary?: string;
+  /** A role's declared tool restriction, as written; undefined means none declared. */
+  roleTools?: readonly string[];
 }
 
 export type Resolution = "resolved" | "unresolved" | "excluded";

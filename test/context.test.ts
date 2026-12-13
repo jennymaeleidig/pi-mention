@@ -266,11 +266,13 @@ test("a role with no task asks instead of emitting a malformed call", () => {
   }
 });
 
-test("only the leading role expands, and later roles stay literal", () => {
+test("a leading role dispatches while an inline role is substantiated", () => {
   const roles = withRoles({ general: "General-purpose subagent." });
   try {
     const run = setup(defaultTools(), ["read", "codemode"], roles);
-    assert.equal(run([user("please &general summarise this")]), undefined);
+    assert.deepEqual(contents(run([user("please &general summarise this")])?.messages), [
+      "please `general` summarise this\n\n<role_mentions>\n- `general` — General-purpose subagent. All tools.\n</role_mentions>",
+    ]);
     assert.deepEqual(contents(run([user("&general x &general y")])?.messages), [
       dispatch("general", "x &general y"),
     ]);
@@ -314,21 +316,31 @@ test("a role after the native skill block expands, with tools replaced in its ta
   }
 });
 
-test("a role in a later text part is not leading prose", () => {
+test("a role in a later text part is substantiated, not dispatched", () => {
   const roles = withRoles({ general: "General-purpose subagent." });
   try {
     const run = setup(defaultTools(), ["read", "codemode"], roles);
-    assert.equal(
-      run([
-        {
-          ...user(""),
-          content: [
-            { type: "text", text: "please" },
-            { type: "text", text: "&general summarise this" },
-          ],
-        },
-      ] as ContextEvent["messages"]),
-      undefined,
+    assert.deepEqual(
+      contents(
+        run([
+          {
+            ...user(""),
+            content: [
+              { type: "text", text: "please" },
+              { type: "text", text: "&general summarise this" },
+            ],
+          },
+        ] as ContextEvent["messages"])?.messages,
+      ),
+      [
+        [
+          { type: "text", text: "please" },
+          {
+            type: "text",
+            text: "`general` summarise this\n\n<role_mentions>\n- `general` — General-purpose subagent. All tools.\n</role_mentions>",
+          },
+        ],
+      ],
     );
 
     const block =

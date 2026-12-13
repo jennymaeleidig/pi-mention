@@ -93,7 +93,7 @@ test("every resolved skill joins the block; unknown skills and code stay literal
     if (later.result.action === "transform") {
       const block = parseSkillBlock(later.result.text);
       assert.equal(block?.name, "tdd, other");
-      assert.equal(block?.userMessage, "$tdd $other");
+      assert.equal(block?.userMessage, undefined);
     }
 
     assert.deepEqual((await run("$nope")).result, { action: "continue" });

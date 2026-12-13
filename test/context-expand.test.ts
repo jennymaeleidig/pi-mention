@@ -79,7 +79,13 @@ const roleCatalogs: Catalogs = {
   tools: [],
   roles: [
     { class: "role", label: "general", name: "general", description: "General-purpose subagent." },
-    { class: "role", label: "review", name: "review", description: "Review work." },
+    {
+      class: "role",
+      label: "review",
+      name: "review",
+      description: "Review work.",
+      roleTools: ["read", "grep"],
+    },
   ],
   paths: { has: () => false, probe: () => {} },
 };
@@ -263,16 +269,78 @@ test("punctuation after a leading role is stripped from a real task", () => {
   });
 });
 
-test("only the first non-whitespace role mention expands", () => {
+test("a leading role dispatches while every inline role is substantiated", () => {
   assert.deepEqual(roleExpanded("please &general summarise this"), {
-    text: "please &general summarise this",
+    text: "please `general` summarise this\n\n" + roleBlock(generalLine),
   });
-  assert.deepEqual(roleExpanded("%read &general summarise this"), {
-    text: "%read &general summarise this",
+  assert.deepEqual(roleExpanded("%read &general summarise this", defaultSettings(), bothCatalogs), {
+    text:
+      "`read` `general` summarise this\n\n" + roleBlock(generalLine) + "\n\n" + block(directLine),
   });
   assert.deepEqual(roleExpanded("&general x &general y"), {
     text: dispatch("general", "x &general y"),
   });
+});
+function roleBlock(...lines: string[]): string {
+  return `<role_mentions>\n${lines.join("\n")}\n</role_mentions>`;
+}
+
+const generalLine = "- `general` — General-purpose subagent. All tools.";
+const reviewLine = "- `review` — Review work. Tools: read, grep.";
+
+test("an inline role becomes a reference and one role block entry", () => {
+  assert.equal(
+    roleExpanded("please ask &review about it").text,
+    "please ask `review` about it\n\n" + roleBlock(reviewLine),
+  );
+  assert.equal(
+    roleExpanded("please ask &general about it").text,
+    "please ask `general` about it\n\n" + roleBlock(generalLine),
+  );
+});
+
+test("a repeated inline role is referenced every time and listed once", () => {
+  assert.equal(
+    roleExpanded("please &review x, then &review y").text,
+    "please `review` x, then `review` y\n\n" + roleBlock(reviewLine),
+  );
+});
+
+test("the role block precedes the tool block", () => {
+  const text = expandContextMessages(
+    [user("ask &review then %read")],
+    bothCatalogs,
+    defaultSettings(),
+  )?.[0]?.content;
+  assert.equal(
+    text,
+    `ask \`review\` then \`read\`\n\n${roleBlock(reviewLine)}\n\n${block(directLine)}`,
+  );
+});
+
+test("an inline role after the skill block is substantiated and later parts work too", () => {
+  assert.equal(
+    roleExpanded(`${skillBlock}\n\nplease ask &review about it`).text,
+    `${skillBlock}\n\nplease ask \`review\` about it\n\n${roleBlock(reviewLine)}`,
+  );
+
+  const message = parts([
+    { type: "text", text: "first part" },
+    { type: "text", text: "ask &review" },
+  ]);
+  assert.deepEqual(message?.content, [
+    { type: "text", text: "first part" },
+    { type: "text", text: `ask \`review\`\n\n${roleBlock(reviewLine)}` },
+  ]);
+});
+
+test("a leading dispatch suppresses the role block and keeps later roles literal", () => {
+  assert.equal(roleExpanded("&review x &general y").text, dispatch("review", "x &general y"));
+});
+
+test("roles in code stay inert and unknown roles stay literal", () => {
+  assert.equal(roleExpanded("`&review` please").text, "`&review` please");
+  assert.equal(roleExpanded("please &nope this").text, "please &nope this");
 });
 
 test("unknown and excluded roles stay literal; an escaped role loses its escape", () => {
@@ -293,7 +361,7 @@ test("a leading role after the native skill block expands and the block stays op
     text: `${skillBlock}\n\n${dispatch("general", "do it")}`,
   });
   assert.deepEqual(roleExpanded(`${skillBlock}\n\nplease &general do it`), {
-    text: `${skillBlock}\n\nplease &general do it`,
+    text: `${skillBlock}\n\nplease \`general\` do it\n\n${roleBlock(generalLine)}`,
   });
 
   const opaque = buildSkillBlock({
@@ -354,7 +422,7 @@ test("only the first prose part may lead with a role", () => {
   assert.ok(result);
   assert.deepEqual(result.content, [
     { type: "text", text: dispatch("general", "do it") },
-    { type: "text", text: "&general again" },
+    { type: "text", text: `\`general\` again\n\n${roleBlock(generalLine)}` },
   ]);
 });
 

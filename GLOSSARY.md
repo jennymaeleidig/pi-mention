@@ -108,6 +108,10 @@ _Avoid_: Mention, tag, link
 The backticked label that stands in the model-facing prose where a resolved tool mention or server mention appeared. The tool block carries the registered name, route and signature; the reference keeps the pointer the user wrote.
 _Avoid_: Tool name, mention, tag, link
 
+**Role reference**:
+The backticked role label that stands in the model-facing prose where an inline role mention appeared. The role block carries the description and declared tools; the reference keeps the pointer the user wrote.
+_Avoid_: Mention, tag, link
+
 **Path**:
 A filesystem path, named by a path label. A path containing spaces uses the quoted or escaped form.
 _Avoid_: File, file mention, attachment
@@ -135,6 +139,10 @@ _Avoid_: Root mention, provider mention, group mention
 **Registered name**:
 The identifier the model must use to call a tool.
 _Avoid_: Tool name, full name, canonical name
+
+**Role block**:
+The appended `<role_mentions>` section that carries each inline role's description and declared tool restriction. A leading dispatch suppresses it.
+_Avoid_: Mention block, prompt nudge, hint block, substantiation
 
 **Tool block**:
 The appended `<tool_mentions>` section that carries each tool's reach and signature.

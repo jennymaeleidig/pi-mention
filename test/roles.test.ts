@@ -29,14 +29,32 @@ test("roles mirror tinysubagent: project wins, filename falls back, malformed sk
     writeRole(
       join(project, ".pi", "agents"),
       "review.md",
-      "---\nname: review\ndescription: Review work\n---\n",
+      "---\nname: review\ndescription: Review work\ntools: read, grep, codegraph_*\n---\n",
+    );
+    writeRole(
+      join(project, ".pi", "agents"),
+      "worker.md",
+      "---\nname: worker\ndescription: Worker\ntools:\n  - read\n  - bash\n---\n",
     );
     writeRole(join(project, ".pi", "agents"), "bad.md", "---\n: [\n---\n");
 
     assert.deepEqual(roleCatalog(project, userRoot), [
       { class: "role", label: "general", name: "general", description: "Project general" },
       { class: "role", label: "helper", name: "helper", description: "" },
-      { class: "role", label: "review", name: "review", description: "Review work" },
+      {
+        class: "role",
+        label: "review",
+        name: "review",
+        description: "Review work",
+        roleTools: ["read", "grep", "codegraph_*"],
+      },
+      {
+        class: "role",
+        label: "worker",
+        name: "worker",
+        description: "Worker",
+        roleTools: ["read", "bash"],
+      },
     ]);
   } finally {
     rmSync(root, { recursive: true, force: true });

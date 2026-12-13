@@ -110,15 +110,37 @@ export function resolvedSkills(resolved: readonly ResolvedMention[]): ResolvedMe
 }
 
 /**
+ * The message left after deleting every attached skill mention's span. Used to
+ * tell a message that is only mentions from one that carries prose, a
+ * punctuation mark, an unresolved mention or another token class.
+ */
+function withoutAttachedSkills(message: string, resolved: readonly ResolvedMention[]): string {
+  const spans = resolved
+    .filter(
+      (mention) =>
+        mention.mention.class === "skill" && mention.status === "resolved" && mention.target,
+    )
+    .sort((a, b) => b.mention.span.start - a.mention.span.start);
+  let out = message;
+  for (const span of spans) {
+    out = out.slice(0, span.mention.span.start) + out.slice(span.mention.span.end);
+  }
+  return out;
+}
+
+/**
  * Expand a message at the pure input seam.
  *
  * Skills are the only class expanded here. Every distinct resolved skill joins
- * one native block, whose name lists them; the full typed message follows after
- * `\n\n` so the transcript keeps the `$skill` mentions in the user's message.
+ * one native block, whose name lists them. The typed message follows after
+ * `\n\n` so the transcript keeps the user's prose and the context seam can
+ * delete a leading run and write later mentions as references. A message that
+ * is only attached skill mentions and whitespace produces the block alone: the
+ * native row already names them, so there is no tail to repeat.
+ *
  * Unresolved or excluded skills, code ranges and unrepresentable blocks stay
  * literal. Escapes are left exactly as typed: this seam persists the
- * transcript, the context seam strips attached skill mentions from the model
- * prose, and it drops the backslashes for the model.
+ * transcript, and the context seam drops the backslashes for the model.
  */
 export function expandSkill(
   message: string,
@@ -142,11 +164,12 @@ export function expandSkill(
     return { text: message, skillFailure: { name: skills[0]!.target!.label } };
   }
 
-  // Keep the typed mention in the user message: pi renders the block as its
-  // native skill row and the remaining text as the user's own message.
-  const prose = message.trim();
+  if (withoutAttachedSkills(message, resolved).trim() === "") {
+    return { text: skillBlock, skillBlock };
+  }
+
   return {
-    text: prose ? `${skillBlock}\n\n${prose}` : skillBlock,
+    text: `${skillBlock}\n\n${message.trim()}`,
     skillBlock,
   };
 }
